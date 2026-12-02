@@ -1,37 +1,85 @@
+
 {% extends "orgs/layout.html" %}
 
 {% block body %}
 <div class="me-page">
 
 <h1>{{ request.state }} Locations Missing Latitude / Longitude</h1>
+
 {% if messages %}
   {% for message in messages %}
     <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
       {{ message }}
-      <button type="button"
-              class="btn-close"
-              data-bs-dismiss="alert"></button>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
   {% endfor %}
 {% endif %}
 
-{% for each in locations %}
-    
-  <div class="card mb-3" id="loc_id={{ each.id }}">
-    <div class="card-body">
-      <h5 class="card-title">{{ each.loc_name }}
-             <a href="{% url 'loc_edit' each.id %}?next={{ request.get_full_path }}">
-    <i class="bi bi-pencil"></i>
-</a></h5>
-      <p class="card-text">{{ each.address }}, {{ each.city }}, {{ each.state }} {{ each.zip }}</p>
+{% regroup locations by geocode_status as status_groups %}
 
+{% for status in status_groups %}
+
+  <h2>{{ status.list.0.get_geocode_status_display }}</h2>
+
+  {% for each in status.list %}
+
+    <div class="card mb-3" id="loc_{{ each.id }}">
+      <div class="card-body">
+
+        <h5 class="card-title">
+          {{ each.loc_name }}
+
+          <a href="{% url 'loc_edit' each.id %}?next={{ request.get_full_path }}">
+            <i class="bi bi-pencil"></i>
+          </a>
+
+          {% if each.latitude and each.longitude %}
+            <a href="https://www.google.com/maps/dir/?api=1&destination={{ each.latitude }},{{ each.longitude }}"
+               target="_blank"
+               rel="noopener">
+              <i class="bi bi-compass" title="Get directions"></i>
+            </a>
+          {% endif %}
+        </h5>
+
+        <p class="card-text">
+          {% if each.geocode_checked_at %}
+            Checked {{ each.geocode_checked_at|date:"M j, Y" }}
+          {% endif %}
+        </p>
+
+        <p class="card-text">
+          {{ each.address }}, {{ each.city_name }}, {{ each.us_state }} {{ each.zip_code }}
+        </p>
+
+        <form method="POST" class="d-flex align-items-center gap-2">
+          {% csrf_token %}
+
+          <input type="hidden" name="location_id" value="{{ each.id }}">
+
+          <select name="geocode_status" class="form-select form-select-sm" style="max-width: 220px;">
+            {% for value, label in status_choices %}
+              <option value="{{ value }}"
+                {% if value == each.geocode_status %}selected{% endif %}>
+                {{ label }}
+              </option>
+            {% endfor %}
+          </select>
+
+          <button type="submit" class="btn btn-sm btn-primary">
+            Save
+          </button>
+
+        </form>
+
+      </div>
     </div>
-  </div>
+
+  {% endfor %}
 
 {% empty %}
-  <p>No locations without latitude or longitude found.</p>
+  <p>No locations found.</p>
 {% endfor %}
 
-
-
+</div>
 {% endblock %}

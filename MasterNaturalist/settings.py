@@ -43,8 +43,7 @@ if DEBUG:
 else:
     # In production, no admin emails are sent. to protect postmark
     ADMINS = []
-    # EMAIL_BACKEND = "anymail.backends.postmark.EmailBackend" --be sure to set this when you add email back in
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    EMAIL_BACKEND = "anymail.backends.postmark.EmailBackend"
     DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL")
 
 ANYMAIL = {
@@ -66,8 +65,7 @@ SITE_ID = 1
 ACCOUNT_SIGNUP_FIELDS = ['email*', 'username*', 'password1*', 'password2*']
 ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_ADAPTER = "orgs.adapters.CustomAccountAdapter"
-# ACCOUNT_EMAIL_VERIFICATION = "mandatory" -- be sure to reset this when you add email in.
-ACCOUNT_EMAIL_VERIFICATION = "none"
+ACCOUNT_EMAIL_VERIFICATION = "mandatory" 
 ACCOUNT_LOGIN_METHODS = {"email", "username"}
 ACCOUNT_FORMS = {
     "signup": "orgs.forms.CustomSignupForm",

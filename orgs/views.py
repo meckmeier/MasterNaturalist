@@ -3464,13 +3464,43 @@ def staff_activitylog(request):
 @state_required
 def location_latlng(request):
     state=request.state
-    locations = Location.objects.for_state(state).filter(
-        Q(latitude__isnull=True) |
-        Q(longitude__isnull=True)
-    ).order_by("loc_name")
 
+    if request.method == "POST":
+        location_id = request.POST.get("location_id")
+        new_status = request.POST.get("geocode_status")
+
+        valid_statuses = dict(
+            Location._meta.get_field("geocode_status").choices
+        )
+
+        if new_status in valid_statuses:
+            Location.objects.for_state(state).filter(
+                pk=location_id
+            ).update(geocode_status=new_status)
+
+        return HttpResponseRedirect(request.path)
+    
+    status_order = {
+        "pending": 1,
+        "review": 2,
+        "not_found": 3,
+        "found": 4,
+        "skip": 5,
+        
+    }
+    locations = Location.objects.for_state(state).filter(
+    ).order_by("geocode_checked_at")
+
+    locations = sorted(
+        locations,
+        key=lambda loc: (
+                status_order.get(loc.geocode_status, 99),
+                loc.loc_name
+            )
+        )
     return render(request, "orgs/staff/location_latlng.html", {
         "locations": locations,
+        "status_choices": Location._meta.get_field("geocode_status").choices,
     })
 
 @superuser_required

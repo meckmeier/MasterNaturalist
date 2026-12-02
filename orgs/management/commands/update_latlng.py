@@ -1,9 +1,13 @@
-
-from django.core.management.base import BaseCommand
+from django.utils import timezone
+from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 
 from geopy.geocoders import Nominatim
 from geopy.extra.rate_limiter import RateLimiter
+from django.utils import timezone
+
+import re
+
 from geopy.exc import (
     GeocoderRateLimited,
     GeocoderServiceError,
@@ -17,6 +21,46 @@ from orgs.models import Location
 
 
 logger = logging.getLogger(__name__)
+
+def normalize(value):
+    """Ignore capitalization and punctuation when comparing names."""
+    value = (value or "").lower().strip()
+    value = re.sub(r"[^a-z0-9\s]", " ", value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def normalize_address(value):
+    """Standardize common street suffixes for address comparisons."""
+    value = normalize(value)
+    replacements = {
+        "street": "st",
+        "road": "rd",
+        "avenue": "ave",
+        "drive": "dr",
+        "lane": "ln",
+        "boulevard": "blvd",
+        "court": "ct",
+    }
+    return " ".join(replacements.get(word, word) for word in value.split())
+
+
+def candidate_name(candidate):
+    raw = getattr(candidate, "raw", {}) or {}
+    return raw.get("name") or (raw.get("namedetails") or {}).get("name") or ""
+
+
+def candidate_street_address(candidate):
+    raw = getattr(candidate, "raw", {}) or {}
+    address = raw.get("address") or {}
+    house_number = address.get("house_number", "")
+    road = (
+        address.get("road")
+        or address.get("pedestrian")
+        or address.get("residential")
+        or address.get("footway")
+        or ""
+    )
+    return " ".join(part for part in (house_number, road) if part).strip()
 
 
 # Results at this level are too broad to be useful as a
@@ -33,8 +77,6 @@ BROAD_TYPES = {
 }
 
 
-
-
 class Command(BaseCommand):
     help = "Find coordinates for Location records."
     def add_arguments(self, parser):
@@ -43,6 +85,12 @@ class Command(BaseCommand):
             "--all",
             action="store_true",
             help="Process all locations, including those that already have coordinates.",
+        )
+
+        parser.add_argument(
+            "--overwrite",
+            action="store_true",
+            help="Replace existing coordinates (requires --all).",
         )
 
         parser.add_argument(
@@ -61,15 +109,19 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
 
         update_all = options["all"]
+        overwrite = options["overwrite"]
         limit = options["limit"]
         dry_run = options["dry_run"]
+
+        if overwrite and not update_all:
+            raise CommandError("--overwrite requires --all.")
 
         # ---------------------------------------------------------
         # Nominatim
         # ---------------------------------------------------------
 
         geolocator = Nominatim(
-            user_agent="volunteer_map_app mary@eckmeier.com",
+            user_agent="WildPathsWI/1.0 (contact: mary@eckmeier.com)",
             timeout=10,
         )
 
@@ -88,9 +140,11 @@ class Command(BaseCommand):
             locations = Location.objects.all()
         else:
             locations = Location.objects.filter(
-                Q(latitude__isnull=True)
-                | Q(longitude__isnull=True)
-            )
+                 Q(latitude__isnull=True)
+                    | Q(longitude__isnull=True),
+                geocode_status="pending",
+                )
+            
 
         locations = locations.order_by("id")
 
@@ -116,7 +170,7 @@ class Command(BaseCommand):
             name = (loc.loc_name or "").strip()
             address = (loc.address or "").strip()
             city = (loc.city_name or "").strip()
-            state = (loc.state_abbr).strip()
+            state = (loc.us_state.name or "").strip()
             county = (loc.county_id.county_name or "").strip() if loc.county_id else ""
             zip_code = (loc.zip_code or "").strip()
 
@@ -135,6 +189,8 @@ class Command(BaseCommand):
             accepted = None
             accepted_method = None
             accepted_query = None
+            had_results = False
+            search_error = False
 
             # ---------------------------------------------------------
             # NAME SEARCH
@@ -161,63 +217,76 @@ class Command(BaseCommand):
                         query,
                         exactly_one=False,
                         limit=5,
+                        namedetails=True,
                     )
 
                     if not candidates:
                         self.stdout.write("  No name results.")
 
                     else:
+                        had_results = True
                         self.stdout.write(
                             f"  Found {len(candidates)} candidate(s)."
                         )
 
+                        matching_candidates = []
+
                         for candidate in candidates:
-
                             raw = getattr(candidate, "raw", {}) or {}
-
                             result_class = raw.get("class")
                             result_type = raw.get("type")
                             display_name = raw.get("display_name", "")
+                            returned_name = candidate_name(candidate)
 
-                            self.stdout.write(
-                                f"    Candidate: {display_name}"
-                            )
+                            self.stdout.write(f"    Candidate: {display_name}")
                             self.stdout.write(
                                 f"      Type: {result_class}/{result_type}"
                             )
 
-                            # Ignore broad geographic results
                             if result_type in BROAD_TYPES:
                                 continue
 
-                            accepted = candidate
+                            # Require the returned place name to match the
+                            # stored name (ignoring punctuation/case). If it
+                            # does not, let the address search try instead.
+                            if normalize(name) == normalize(returned_name):
+                                matching_candidates.append(candidate)
+
+                        if len(matching_candidates) == 1:
+                            accepted = matching_candidates[0]
                             accepted_method = "name"
                             accepted_query = query
-                            break
-
-                        if accepted:
                             self.stdout.write(
-                                self.style.SUCCESS(
-                                    "  Name result accepted."
+                                self.style.SUCCESS("  One name match accepted.")
+                            )
+                        elif len(matching_candidates) > 1:
+                            self.stdout.write(
+                                self.style.WARNING(
+                                    "  Multiple name matches; trying address."
                                 )
                             )
                         else:
                             self.stdout.write(
                                 self.style.WARNING(
-                                    "  No usable name result."
+                                    "  No matching name result; trying address."
                                 )
                             )
 
                 except GeocoderRateLimited:
 
+                    search_error = True
                     self.stdout.write(
                         self.style.ERROR(
                             "  Nominatim rate limit reached. Stopping."
                         )
                     )
 
+                    if not dry_run:
+                        loc.geocode_status = "pending"
+                        loc.geocode_checked_at = timezone.now()
+                        loc.save(update_fields=["geocode_status", "geocode_checked_at"])
                     manual_review += 1
-                    continue
+                    break
 
                 except (
                     GeocoderTimedOut,
@@ -225,6 +294,7 @@ class Command(BaseCommand):
                     GeocoderUnavailable,
                 ) as e:
 
+                    search_error = True
                     self.stdout.write(
                         self.style.ERROR(
                             f"  Geocoder error: {type(e).__name__}"
@@ -279,64 +349,65 @@ class Command(BaseCommand):
 
                 try:
 
-                    candidate = geocode(query)
+                    candidates = geocode(
+                        query, exactly_one=False, limit=5, addressdetails=True
+                    )
 
-                    if not candidate:
+                    if not candidates:
 
                         self.stdout.write(
                             "  No address result."
                         )
 
                     else:
+                        had_results = True
+                        usable_candidates = []
 
-                        raw = getattr(
-                            candidate,
-                            "raw",
-                            {},
-                        ) or {}
+                        for candidate in candidates:
+                            raw = getattr(candidate, "raw", {}) or {}
+                            result_class = raw.get("class")
+                            result_type = raw.get("type")
+                            display_name = raw.get("display_name", "")
 
-                        result_class = raw.get("class")
-                        result_type = raw.get("type")
-                        display_name = raw.get(
-                            "display_name",
-                            "",
-                        )
-
-                        self.stdout.write(
-                            f"    Candidate: {display_name}"
-                        )
-
-                        self.stdout.write(
-                            f"      Type: "
-                            f"{result_class}/{result_type}"
-                        )
-
-                        # -------------------------------------------------
-                        # NO COUNTY CHECK HERE.
-                        # -------------------------------------------------
-
-                        if result_type in BROAD_TYPES:
-
+                            self.stdout.write(f"    Candidate: {display_name}")
                             self.stdout.write(
-                                self.style.WARNING(
-                                    "  Address result is too broad."
-                                )
+                                f"      Type: {result_class}/{result_type}"
                             )
 
-                        else:
+                            if result_type not in BROAD_TYPES:
+                                usable_candidates.append(candidate)
 
-                            accepted = candidate
+                        if len(usable_candidates) == 1:
+                            accepted = usable_candidates[0]
+                        elif len(usable_candidates) > 1:
+                            # When Nominatim returns several address results,
+                            # use the street portion to identify one clear match.
+                            address_matches = [
+                                candidate
+                                for candidate in usable_candidates
+                                if candidate_street_address(candidate)
+                                and normalize_address(address)
+                                == normalize_address(candidate_street_address(candidate))
+                            ]
+                            if len(address_matches) == 1:
+                                accepted = address_matches[0]
+
+                        if accepted:
                             accepted_method = "address"
                             accepted_query = query
-
                             self.stdout.write(
-                                self.style.SUCCESS(
-                                    "  Address result accepted."
+                                self.style.SUCCESS("  Address result accepted.")
+                            )
+                        else:
+                            self.stdout.write(
+                                self.style.WARNING(
+                                    "  Address results were ambiguous or too broad."
                                 )
                             )
 
                 except GeocoderRateLimited:
 
+                    search_error = True
                     self.stdout.write(
                         self.style.ERROR(
                             "  Nominatim rate limit reached. "
@@ -344,8 +415,12 @@ class Command(BaseCommand):
                         )
                     )
 
+                    if not dry_run:
+                        loc.geocode_status = "pending"
+                        loc.geocode_checked_at = timezone.now()
+                        loc.save(update_fields=["geocode_status", "geocode_checked_at"])
                     manual_review += 1
-                    continue
+                    break
 
                 except (
                     GeocoderTimedOut,
@@ -353,6 +428,7 @@ class Command(BaseCommand):
                     GeocoderUnavailable,
                 ) as e:
 
+                    search_error = True
                     self.stdout.write(
                         self.style.ERROR(
                             f"  Geocoder error: "
@@ -368,61 +444,81 @@ class Command(BaseCommand):
                     )
 
             # =====================================================
-            # 3. SAVE RESULT
+            # 3. SAVE RESULT OR RECORD STATUS
             # =====================================================
 
-            if accepted:
+            checked_at = timezone.now()
 
+            if accepted:
                 self.stdout.write(
                     self.style.SUCCESS(
                         f"FOUND: {name}\n"
                         f"  Method:  {accepted_method}\n"
                         f"  Query:   {accepted_query}\n"
                         f"  Match:   {accepted.address}\n"
-                        f"  Coords:  "
-                        f"{accepted.latitude}, "
-                        f"{accepted.longitude}"
+                        f"  Coords:  {accepted.latitude}, {accepted.longitude}"
                     )
                 )
 
                 if not dry_run:
+                    # Preserve any coordinate already present unless --overwrite
+                    # was explicitly supplied with --all.
+                    if overwrite or loc.latitude is None:
+                        loc.latitude = accepted.latitude
+                    if overwrite or loc.longitude is None:
+                        loc.longitude = accepted.longitude
 
-                    loc.latitude = accepted.latitude
-                    loc.longitude = accepted.longitude
-
+                    loc.geocode_status = "found"
+                    loc.geocode_checked_at = checked_at
+                    
                     loc.save(
                         update_fields=[
                             "latitude",
                             "longitude",
+                            "geocode_status",
+                            "geocode_checked_at",
                         ]
                     )
 
+                else:
+                    self.stdout.write("  Dry run: no changes saved.")
+
                 found += 1
 
-            # =====================================================
-            # 4. MANUAL REVIEW
-            # =====================================================
-
             else:
+                if search_error:
+                    status = "pending"
+                    message = "Search error; status left pending for another attempt."
+                elif had_results:
+                    status = "review"
+                    message = "Results found, but no single reliable match."
+                else:
+                    status = "not_found"
+                    message = "No usable results found."
 
                 self.stdout.write(
-                    self.style.WARNING(
-                        f"NO USABLE MATCH: {name}"
-                    )
+                    self.style.WARNING(f"NO USABLE MATCH: {name}")
                 )
-
-                self.stdout.write(
-                    "  --> Manual review required."
-                )
+                self.stdout.write(f"  --> {message}")
 
                 logger.warning(
-                    "GEOCODE MANUAL REVIEW | "
-                    "loc_id=%s | loc_name=%r",
+                    "GEOCODE %s | loc_id=%s | loc_name=%r",
+                    status.upper(),
                     loc.id,
                     name,
                 )
 
-                manual_review += 1
+                if not dry_run:
+                    loc.geocode_status = status
+                    loc.geocode_checked_at = checked_at
+                    loc.save(
+                        update_fields=["geocode_status", "geocode_checked_at"]
+                    )
+
+                if status == "review":
+                    manual_review += 1
+                elif status == "not_found":
+                    skipped += 1
 
         # ---------------------------------------------------------
         # Summary

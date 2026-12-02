@@ -427,7 +427,7 @@ class LocationQuerySet(models.QuerySet):
         return self.filter(
             org__in=Organization.objects.active().visible_in(state).values("pk")
         )
-
+    
 class Location(models.Model):
     org = models.ForeignKey(Organization, on_delete=models.SET_NULL, related_name="locations", blank=True, null=True)
     loc_name= models.CharField(max_length=255,help_text="Your location can be used system-wide. You may want to include your organization name to help make it unique e.g., 'MyOrg Main Location'.")
@@ -458,7 +458,16 @@ class Location(models.Model):
     norm_state = models.CharField(max_length=2, blank=True)
 
     fingerprint = models.CharField(max_length=500, unique=True, blank=True, null=True, db_index=True)
+    geocode_status = models.CharField( max_length=15,choices=[
+                            ("pending", "Pending"),
+                            ("found", "Coordinates Found"),
+                            ("review", "Needs Manual Review"),
+                            ("not_found", "Not Found"),
+                            ("skip", "Do Not Geocode"),
+                        ]
+            ,default="pending",)
 
+    geocode_checked_at = models.DateTimeField( null=True, blank=True,    )
     objects = LocationQuerySet().as_manager()       # default behavior
     all_objects = models.Manager()
 
@@ -472,17 +481,49 @@ class Location(models.Model):
         )
         
     def save(self, *args, **kwargs):
-        # 👇 ALWAYS populate normalized fields
+        # Check whether any geocoding-related fields changed
+        address_changed = False
+
+        if self.pk:
+            old = Location.all_objects.filter(pk=self.pk).values(
+                "loc_name",
+                "address",
+                "city_name",
+                "county_id",
+                "zip_code",
+                "us_state_id",
+            ).first()
+
+            if old:
+                address_changed = (
+                    old["loc_name"] != self.loc_name
+                    or old["address"] != self.address
+                    or old["city_name"] != self.city_name
+                    or old["county_id"] != self.county_id_id
+                    or old["zip_code"] != self.zip_code
+                    or old["us_state_id"] != self.us_state_id
+                )
+
+        # If the location details changed, geocoding must be done again
+        if address_changed:
+            self.latitude = None
+            self.longitude = None
+            self.geocode_status = "pending"
+            self.geocode_checked_at = None
+        elif self.latitude is not None and self.longitude is not None:
+            self.geocode_status = "found"
+        # Always populate normalized fields
         self.norm_loc_name = normalize_text(self.loc_name)
-        self.norm_city =  normalize_text(self.city_name or "")
-        self.norm_state = normalize_text(self.state_abbr.lower() if self.state_abbr else "")
+        self.norm_city = normalize_text(self.city_name or "")
+        self.norm_state = normalize_text(
+            self.state_abbr.lower() if self.state_abbr else ""
+        )
         self.norm_address = normalize_address(self.address or "")
 
-        # 👇 build fingerprint
+        # Build fingerprint
         self.fingerprint = self.build_fingerprint()
 
         super().save(*args, **kwargs)
-    
 
     class Meta:
         ordering = ['loc_name']  # sort by loc_name by default  

@@ -18,9 +18,29 @@ def normalize_text(val):
     if not val:
         return ""
     val = val.lower().strip()
+    
     val = re.sub(r"\s+", " ", val)
     return (val or "").strip().lower()
-    
+ 
+
+def normalize_for_matching(val):
+    """
+    Normalize text for approximate matching.
+    Removes punctuation and standardizes whitespace.
+    """
+
+    if not val:
+        return ""
+
+    val = str(val).lower().strip()
+
+    # Replace punctuation and special characters with spaces
+    val = re.sub(r"[^a-z0-9\s]", " ", val)
+
+    # Collapse multiple spaces
+    val = re.sub(r"\s+", " ", val)
+
+    return val.strip()   
 
 def normalize_address(addr):
     if not addr:
@@ -115,6 +135,14 @@ def get_county_from_zip(zip_code, state):
     )
     return zip_row.county if zip_row else None
 
+def normalize_county(value):
+    """Remove the word county for comparisons."""
+
+    value = normalize_for_matching(value)
+
+    value = re.sub(r"\bcounty\b", "", value)
+
+    return value.strip()
 
 def normalize_location_name(name):
     if not name:

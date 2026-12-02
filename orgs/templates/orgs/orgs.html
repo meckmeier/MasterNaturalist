@@ -113,20 +113,19 @@
               <div class="me-card-header-left">
   
                 {% if org.default_location %}
-                Main Location:
-                <strong>{{org.default_location.loc_name}}</strong>
+                
+                <strong>{% if org.default_location.loc_name != org.org_name %}{{org.default_location.loc_name}}{% endif %}</strong>
                           {{org.default_location.address}}, {{org.default_location.city_name}} {{org.default_location.county_id.county_name}}
                 {% endif %}
                     {% if org.locations.exists %}
               <div class="me-card-sponsor">
-                Additional locations: 
+                Locations: 
                 {% for loc in org.pre_locs %}
                   <a href="{% url 'locations'%}?loc={{loc.id}}&view=list">{{ loc.loc_name }}</a>
                   {% if loc.county_id %} ({{ loc.county_id.county_name }}){% endif %}{% if not forloop.last %}, {% endif %}
                 {% endfor %}
               </div>
-              {% else %}
-                This organization does not maintain locations.
+
               {% endif %}
               </div>
               <div class="me-card-header-right">
