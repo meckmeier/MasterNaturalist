@@ -30,7 +30,14 @@ class Command(BaseCommand):
         )
 
         filename = f"database_{timestamp}.sql.gz"
-        object_key = f"database-backups/{filename}"
+        backup_env = os.environ.get("R2_BACKUP_ENV", "").lower()
+
+        if backup_env not in ("dev", "prod"):
+            raise CommandError(
+                "R2_BACKUP_ENV must be set to either 'dev' or 'prod'."
+            )
+
+        object_key = f"database-backups/{backup_env}/{filename}"
 
         self.stdout.write("Starting database backup...")
 
