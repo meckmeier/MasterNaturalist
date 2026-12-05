@@ -3,6 +3,9 @@ import os
 import gzip
 import subprocess
 import tempfile
+import json
+import uuid
+
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -12,10 +15,11 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-
+from django.db import connection
 
 class Command(BaseCommand):
     help = "Back up the PostgreSQL database to Cloudflare R2."
+
 
     def handle(self, *args, **options):
         db = settings.DATABASES["default"]
@@ -25,11 +29,6 @@ class Command(BaseCommand):
 
         self.validate_environment()
 
-        timestamp = datetime.now(timezone.utc).strftime(
-            "%Y%m%d_%H%M%S_%f"
-        )
-
-        filename = f"database_{timestamp}.sql.gz"
         backup_env = os.environ.get("R2_BACKUP_ENV", "").lower()
 
         if backup_env not in ("dev", "prod"):
@@ -37,7 +36,47 @@ class Command(BaseCommand):
                 "R2_BACKUP_ENV must be set to either 'dev' or 'prod'."
             )
 
-        object_key = f"database-backups/{backup_env}/{filename}"
+        # Prevent overlapping backups using a PostgreSQL advisory lock.
+        self.acquire_backup_lock()
+
+        try:
+            self.run_backup(db, backup_env)
+        finally:
+            self.release_backup_lock()
+
+
+    def run_backup(self, db, backup_env):
+        timestamp = datetime.now(timezone.utc).strftime(
+            "%Y%m%d_%H%M%S_%f"
+        )
+
+        filename = f"database_{timestamp}.sql.gz"
+        prefix = f"database-backups/{backup_env}/"
+        object_key = f"{prefix}{filename}"
+        status_key = f"{prefix}backup-status.json"
+
+        s3 = self.create_r2_client()
+        bucket = os.environ["R2_BUCKET_NAME"]
+
+        # Load existing status history.
+        status = self.load_status(s3, bucket, status_key)
+
+        attempt = {
+            "id": uuid.uuid4().hex,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "status": "running",
+            "backup_key": None,
+            "size_bytes": None,
+            "completed_at": None,
+            "error": None,
+        }
+
+        status["environment"] = backup_env
+        status["last_attempt"] = attempt
+        status["history"].insert(0, attempt)
+        status["history"] = status["history"][:50]
+
+        self.save_status(s3, bucket, status_key, status)
 
         self.stdout.write("Starting database backup...")
 
@@ -46,17 +85,13 @@ class Command(BaseCommand):
                 dump_path = Path(temp_dir) / "database.sql"
                 compressed_path = Path(temp_dir) / filename
 
-                # 1. Create PostgreSQL dump
+                # 1. Create database dump
                 self.create_dump(db, dump_path)
 
                 if not dump_path.exists() or dump_path.stat().st_size == 0:
                     raise CommandError("Database dump is empty.")
 
-                self.stdout.write(
-                    f"Database dump created ({dump_path.stat().st_size:,} bytes)."
-                )
-
-                # 2. Compress dump
+                # 2. Compress
                 self.compress_dump(dump_path, compressed_path)
 
                 compressed_size = compressed_path.stat().st_size
@@ -64,17 +99,10 @@ class Command(BaseCommand):
                 if compressed_size == 0:
                     raise CommandError("Compressed backup is empty.")
 
-                # 3. Verify gzip integrity
+                # 3. Verify compressed file
                 self.verify_compressed_file(compressed_path)
 
-                self.stdout.write(
-                    f"Compression complete ({compressed_size:,} bytes)."
-                )
-
-                # 4. Upload to R2
-                s3 = self.create_r2_client()
-                bucket = os.environ["R2_BUCKET_NAME"]
-
+                # 4. Upload
                 self.stdout.write("Uploading backup to R2...")
 
                 s3.upload_file(
@@ -89,7 +117,7 @@ class Command(BaseCommand):
                     },
                 )
 
-                # 5. Verify uploaded object
+                # 5. Verify upload
                 result = s3.head_object(
                     Bucket=bucket,
                     Key=object_key,
@@ -109,26 +137,81 @@ class Command(BaseCommand):
                         "Upload verification failed: metadata does not match."
                     )
 
-        except CommandError:
-            raise
+            # 6. Apply retention separately.
+            retention_warning = None
 
-        except (BotoCoreError, ClientError) as exc:
+
+            try:
+                retention_warnings = self.apply_retention(
+                    s3, bucket, prefix
+                )
+
+                if retention_warnings:
+                    retention_warning = "; ".join(retention_warnings)
+
+            except Exception as exc:
+                retention_warning = (
+                    f"Retention failed: {type(exc).__name__}"
+                )
+
+            # 7. Record successful backup.
+            completed_at = datetime.now(timezone.utc).isoformat()
+
+            attempt.update({
+                "status": "success",
+                "completed_at": completed_at,
+                "backup_key": object_key,
+                "size_bytes": remote_size,
+                "retention_warning": retention_warning,
+            })
+
+            status["last_success"] = {
+                "completed_at": completed_at,
+                "backup_key": object_key,
+                "size_bytes": remote_size,
+            }
+
+            self.save_status(s3, bucket, status_key, status)
+
+            self.stdout.write(
+                self.style.SUCCESS(
+                    "BACKUP SUCCESSFUL\n"
+                    f"File: {object_key}\n"
+                    f"Size: {remote_size:,} bytes"
+                )
+            )
+
+        except Exception as exc:
+            completed_at = datetime.now(timezone.utc).isoformat()
+
+            error_message = str(exc)[:1000] or type(exc).__name__
+
+            attempt.update({
+                "status": "failed",
+                "completed_at": completed_at,
+                "error": error_message,
+            })
+
+            try:
+                self.save_status(s3, bucket, status_key, status)
+            except Exception as status_exc:
+                self.stderr.write(
+                    self.style.ERROR(
+                        f"Could not save failure status to R2: "
+                        f"{type(status_exc).__name__}"
+                    )
+                )
+
+            if isinstance(exc, CommandError):
+                raise
+
+            if isinstance(exc, subprocess.TimeoutExpired):
+                raise CommandError("Database backup timed out.") from exc
+
             raise CommandError(
-                f"R2 operation failed: {exc}"
+                f"Backup failed: {type(exc).__name__}: {error_message}"
             ) from exc
 
-        except subprocess.TimeoutExpired:
-            raise CommandError(
-                "Database backup timed out."
-            )
-
-        self.stdout.write(
-            self.style.SUCCESS(
-                "BACKUP SUCCESSFUL\n"
-                f"File: {object_key}\n"
-                f"Size: {remote_size:,} bytes"
-            )
-        )
 
     def validate_environment(self):
         required = [
@@ -222,6 +305,9 @@ class Command(BaseCommand):
             if value is not None:
                 env[variable] = str(value)
 
+        db_name = db["NAME"]
+        
+
         command = [
             "pg_dump",
             "--no-password",
@@ -229,7 +315,7 @@ class Command(BaseCommand):
             "--no-owner",
             "--no-acl",
             "--dbname",
-            db["NAME"],
+            db_name,
             "--file",
             str(dump_path),
         ]
@@ -268,6 +354,226 @@ class Command(BaseCommand):
             with gzip.open(compressed_path, "wb") as destination:
                 while chunk := source.read(1024 * 1024):
                     destination.write(chunk)
+
+
+    def apply_retention(self, s3, bucket, prefix):
+        """
+        Keep:
+        - 30 most recent backups
+        - 1 backup from each of the 12 most recent weeks
+        - 1 backup from each of the 12 most recent months
+
+        Only operates within the specified environment prefix.
+
+        Returns a list of warning messages, if any.
+        """
+
+        self.stdout.write("Applying backup retention policy...")
+
+        warnings = []
+        paginator = s3.get_paginator("list_objects_v2")
+        backups = []
+
+        for page in paginator.paginate(
+            Bucket=bucket,
+            Prefix=prefix,
+        ):
+            for obj in page.get("Contents", []):
+                if obj["Key"].endswith(".sql.gz"):
+                    backups.append(obj)
+
+        if not backups:
+            self.stdout.write("No backups found for retention.")
+            return warnings
+
+        # Newest first
+        backups.sort(
+            key=lambda obj: obj["LastModified"],
+            reverse=True,
+        )
+
+        keep_keys = set()
+
+        # Keep the 30 most recent backups
+        for obj in backups[:30]:
+            keep_keys.add(obj["Key"])
+
+        # Keep one backup from each of the 12 most recent weeks
+        weeks_kept = set()
+
+        for obj in backups:
+            date = obj["LastModified"].date()
+            iso_year, iso_week, _ = date.isocalendar()
+            week_key = (iso_year, iso_week)
+
+            if week_key not in weeks_kept:
+                if len(weeks_kept) < 12:
+                    weeks_kept.add(week_key)
+                    keep_keys.add(obj["Key"])
+
+        # Keep one backup from each of the 12 most recent months
+        months_kept = set()
+
+        for obj in backups:
+            date = obj["LastModified"].date()
+            month_key = (date.year, date.month)
+
+            if month_key not in months_kept:
+                if len(months_kept) < 12:
+                    months_kept.add(month_key)
+                    keep_keys.add(obj["Key"])
+
+        # Identify backups that can be deleted
+        delete_keys = [
+            obj["Key"]
+            for obj in backups
+            if obj["Key"] not in keep_keys
+        ]
+
+        if not delete_keys:
+            self.stdout.write(
+                f"Retention complete. Keeping {len(keep_keys)} backups."
+            )
+            return warnings
+
+        # Delete in batches of up to 1000 objects
+        deleted_count = 0
+
+        for start in range(0, len(delete_keys), 1000):
+            batch = delete_keys[start:start + 1000]
+
+            try:
+                response = s3.delete_objects(
+                    Bucket=bucket,
+                    Delete={
+                        "Objects": [
+                            {"Key": key} for key in batch
+                        ],
+                        "Quiet": True,
+                    },
+                )
+
+                errors = response.get("Errors", [])
+
+                if errors:
+                    for error in errors:
+                        warning = (
+                            f"Could not delete {error.get('Key', 'unknown key')}: "
+                            f"{error.get('Message', 'Unknown error')}"
+                        )
+                        warnings.append(warning)
+
+                    self.stderr.write(
+                        self.style.WARNING(
+                            f"{len(errors)} backup(s) could not be deleted."
+                        )
+                    )
+
+                deleted_count += len(batch) - len(errors)
+
+            except Exception as exc:
+                warning = (
+                    f"Retention deletion batch failed: {type(exc).__name__}"
+                )
+                warnings.append(warning)
+
+                self.stderr.write(
+                    self.style.WARNING(warning)
+                )
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Retention complete. "
+                f"Kept {len(keep_keys)} backups; "
+                f"deleted {deleted_count}."
+            )
+        )
+
+        return warnings
+
+
+    def load_status(self, s3, bucket, status_key):
+        try:
+            response = s3.get_object(
+                Bucket=bucket,
+                Key=status_key,
+            )
+
+            status = json.loads(
+                response["Body"].read().decode("utf-8")
+            )
+
+            if not isinstance(status.get("history"), list):
+                raise CommandError("Invalid backup status history.")
+
+            return status
+
+        except ClientError as exc:
+            error_code = exc.response.get("Error", {}).get("Code")
+
+            if error_code in ("NoSuchKey", "404", "NotFound"):
+                return {
+                    "environment": None,
+                    "last_attempt": None,
+                    "last_success": None,
+                    "history": [],
+                }
+
+            raise
+
+
+    def save_status(self, s3, bucket, status_key, status):
+        status["updated_at"] = datetime.now(
+            timezone.utc
+        ).isoformat()
+
+        body = json.dumps(
+            status,
+            indent=2,
+        ).encode("utf-8")
+
+        s3.put_object(
+            Bucket=bucket,
+            Key=status_key,
+            Body=body,
+            ContentType="application/json",
+        )
+
+
+    def acquire_backup_lock(self):
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_try_advisory_lock(%s, %s)",
+                    [81427, 1],
+                )
+                acquired = cursor.fetchone()[0]
+
+        except Exception as exc:
+            raise CommandError(
+                f"Could not acquire backup lock: {exc}"
+            ) from exc
+
+        if not acquired:
+            raise CommandError(
+                "Another database backup is already running."
+            )
+
+
+    def release_backup_lock(self):
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_unlock(%s, %s)",
+                    [81427, 1],
+                )
+
+        except Exception as exc:
+            self.stderr.write(
+                self.style.WARNING(
+                    f"Could not release backup lock: {exc}"
+                )
+            )
 
     def verify_compressed_file(self, compressed_path):
         self.stdout.write("Verifying compressed backup...")
