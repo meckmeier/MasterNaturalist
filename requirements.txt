@@ -1,4 +1,6 @@
 asgiref==3.11.1
+boto3==1.44.19
+botocore==1.44.19
 certifi==2026.2.25
 charset-normalizer==3.4.6
 colorama==0.4.6
@@ -17,6 +19,7 @@ geopy==2.4.1
 gunicorn==25.1.0
 httplib2==0.31.2
 idna==3.11
+jmespath==1.1.0
 Markdown==3.10.2
 numpy==1.26.0
 openpyxl==3.1.5
@@ -24,14 +27,18 @@ packaging==26.0
 pandas==3.0.2
 psycopg==3.3.3
 psycopg2-binary==2.9.11
+pyogrio==0.12.1
 pyparsing==3.3.2
+pyproj==3.7.2
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.2
 python-postmark==0.7.0
 pytz==2026.1.post1
 qrcode==8.2
 requests==2.32.5
+s3transfer==0.19.3
 sgmllib3k==1.0.0
+shapely==2.1.2
 six==1.17.0
 sqlparse==0.5.5
 typing_extensions==4.15.0
