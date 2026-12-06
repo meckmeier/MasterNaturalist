@@ -90,7 +90,7 @@ def get_security_summary(state):
 
 def get_email_summary():
 
-
+    print("get_email_summary called")
     # Use the same billing period as safe_send_mail()
     period_start = get_postmark_period_start()
 
@@ -117,9 +117,7 @@ def get_email_summary():
     )
 
     # Dashboard status
-    email_enabled = (
-        os.getenv("EMAIL_ENABLED", "True").lower() == "true"
-    )
+    email_enabled = settings.EMAIL_ENABLED
 
     if not email_enabled:
         health = "disabled"
@@ -129,6 +127,8 @@ def get_email_summary():
         health = "warning"
     else:
         health = "success"
+
+    print("email_debug", email_enabled, health)
 
     return {
         "monthly_sent": monthly_sent,
@@ -295,17 +295,7 @@ def build_system_dashboard():
     # --------------------------------------------------
     # Email delivery
     # --------------------------------------------------
-    email = {
-        "sent": EmailLog.objects.filter(status="SENT").count(),
-        "failed": EmailLog.objects.filter(status="FAILED").count(),
-        "blocked_hourly": EmailLog.objects.filter(
-            status="BLOCKED_HOURLY"
-        ).count(),
-        "blocked_monthly": EmailLog.objects.filter(
-            status="BLOCKED_MONTHLY"
-        ).count(),
-        "disabled": EmailLog.objects.filter(status="DISABLED").count(),
-    }
+    email = get_email_summary()
 
     # --------------------------------------------------
     # Usage over the last 30 days

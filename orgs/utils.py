@@ -23,7 +23,6 @@ from django.core.cache import cache
 
 
 
-
 def get_postmark_period_start():
     today = date.today()
     billing_day = settings.POSTMARK_BILLING_DAY
@@ -57,7 +56,7 @@ def safe_send_mail(subject, message, from_email, recipient_list, category, fail_
 
 
     # Emergency kill switch
-    if os.getenv("EMAIL_ENABLED", "True").lower() != "true":
+    if not settings.EMAIL_ENABLED:
         logger.warning("Email blocked: EMAIL_ENABLED=False")
         log.status = "DISABLED"
         log.save()

@@ -20,7 +20,6 @@ from dotenv import load_dotenv
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
-
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 # Quick-start development settings - unsuitable for production
@@ -40,18 +39,19 @@ if DEBUG:
     ]
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
     DEFAULT_FROM_EMAIL = "noreply@example.com"
+    
 else:
     # In production, no admin emails are sent. to protect postmark
     ADMINS = []
     EMAIL_BACKEND = "anymail.backends.postmark.EmailBackend"
     DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL")
-
+    
 ANYMAIL = {
     "POSTMARK_SERVER_TOKEN": os.environ.get("POSTMARK_API_KEY"),
 }
 
 
-EMAIL_ENABLED = os.getenv("EMAIL_ENABLED", "True") == "True"
+EMAIL_ENABLED = os.getenv("EMAIL_ENABLED", "True").strip().lower() == "true"
 EMAIL_HOURLY_LIMIT = int(os.getenv("EMAIL_HOURLY_LIMIT", "50"))
 EMAIL_MONTHLY_LIMIT = int(os.getenv("EMAIL_MONTHLY_LIMIT", "9000"))
 POSTMARK_BILLING_DAY = int(os.getenv("POSTMARK_BILLING_DAY", "22"))
