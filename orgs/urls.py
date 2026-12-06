@@ -60,6 +60,7 @@ urlpatterns = [
     path("staff/cleanup-imports/", views.run_cleanup_old_imports, name="run_cleanup_old_imports"),
 
     path("staff/dashboard/",views.staff_dashboard,name="staff_dashboard",),
+    path("staff/system/",views.system_dashboard,name="system_dashboard",),
     path("staff/orgs_nomgr/",views.staff_orgs_nomgr,name="staff_orgs_nomgr",),
     path("staff/clicked_activities/",views.staff_clicked_activities,name="staff_clicked_activities",), 
     path("staff/clicked_actions/", views.staff_clicked_actions,name="staff_clicked_actions",),

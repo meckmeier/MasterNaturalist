@@ -23,7 +23,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.db.models import Count, Q
 from urllib.parse import urlencode
 
-from datetime import date, time, timedelta
+from datetime import date, time, timedelta, datetime
 from pathlib import Path
 from .utils import  safe_send_mail
 import markdown
@@ -40,7 +40,7 @@ from .utils import build_activity_cards
 from orgs.services.csv_importer import CSVImporter
 from orgs.services.helper_function import get_county_from_zip, normalize_address_key, similarity, normalize_location_name
 from orgs.services.activity_tracker import track_activity
-from orgs.services.dashboard_services import build_dashboard
+from orgs.services.dashboard_services import build_dashboard, build_system_dashboard
 from orgs.services.mapping import build_mapping, build_dropdown_options, validate_mapping, build_default_mapping
 from orgs.services.pending import build_pending_for_upload
 from orgs.services.publish import publish_pending_upload
@@ -3212,7 +3212,7 @@ def calendar(request):
     clean_get = request.GET.copy()
     for p in ["page", "curr_page", "onl_page","ong_page"]:
         clean_get.pop(p, None)
-    from datetime import timedelta
+    
     calendar = OrderedDict()
 
     for session in queryset:
@@ -3287,7 +3287,7 @@ def act_loc_panel(request, location_id, activity_id):
     )
 
 import feedparser
-import datetime
+
 def news(request):
     articles = []
     feed_list = Organization.objects.for_state(request.state).filter(news_source="rss")
@@ -3548,3 +3548,45 @@ def staff_state_summary(request):
         "days": days,
         "rows": rows,
     })
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def system_dashboard(request):
+
+    dashboard = build_system_dashboard()
+    backup_status = get_backup_status("prod")
+
+    if backup_status and backup_status.get("last_success"):
+        completed_at = datetime.fromisoformat(
+            backup_status["last_success"]["completed_at"]
+        )
+
+        age = timezone.now() - completed_at
+        backup_status["age_hours"] = round(
+            age.total_seconds() / 3600, 1
+        )
+
+        if (
+            backup_status.get("last_attempt", {}).get("status")
+            == "failed"
+        ):
+            backup_status["health"] = "danger"
+        elif age.total_seconds() >= 24 * 3600:
+            backup_status["health"] = "warning"
+        else:
+            backup_status["health"] = "success"
+
+    elif backup_status is not None:
+        backup_status["health"] = "danger"
+    else:
+        backup_status = {"health": "unavailable"}
+
+    return render(
+        request,
+        "orgs/staff/system_dashboard.html",
+        {
+            "dashboard": dashboard,
+            "backup_status": backup_status,
+        },
+    )

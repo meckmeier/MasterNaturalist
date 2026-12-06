@@ -1,7 +1,10 @@
 from datetime import date, timedelta
+import os
 import re
 from difflib import SequenceMatcher
-
+import boto3
+import json
+from botocore.config import Config
 
 ADDRESS_MAP = {
     "street": "st",
@@ -190,3 +193,37 @@ def normalize_address_key(loc):
         for part in parts
         if part
     )
+
+def get_backup_status(environment):
+    """
+    Retrieve backup status JSON from Cloudflare R2.
+    """
+    endpoint = os.environ.get(
+        "R2_ENDPOINT_URL",
+        f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
+    )
+
+    client = boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
+        aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
+        region_name="auto",
+        config=Config(
+            retries={"max_attempts": 3, "mode": "standard"},
+            connect_timeout=15,
+            read_timeout=60,
+        ),
+    )
+
+    key = f"database-backups/{environment}/backup-status.json"
+
+    try:
+        response = client.get_object(
+            Bucket=os.environ["R2_BUCKET_NAME"],
+            Key=key,
+        )
+        return json.loads(response["Body"].read().decode("utf-8"))
+
+    except Exception:
+        return None
