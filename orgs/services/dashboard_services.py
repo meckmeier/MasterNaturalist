@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from django.db import connection
 from django.utils import timezone
 from django.contrib.auth import get_user_model
-
+from django.db.models import Min,  Sum, Count, Max, Avg
 import django
 import platform
 
@@ -27,6 +27,10 @@ from orgs.models import (
     State,
 )
 from orgs.utils import get_postmark_period_start
+import os
+import json
+from urllib.request import Request, urlopen
+from urllib.error import URLError, HTTPError
 
 def get_database_summary(state):
 
@@ -201,6 +205,72 @@ def get_pending_enrollments(state):
         state=state
     ).count()
 
+def get_render_metrics():
+    api_key = os.getenv("RENDER_API_KEY")
+    service_id = os.getenv("RENDER_SERVICE_ID")
+
+    if not api_key or not service_id:
+        return {
+            "available": False,
+            "error": "Render API configuration is missing.",
+        }
+
+    def fetch_metric(endpoint):
+        url = (
+            f"https://api.render.com/v1/metrics/{endpoint}"
+            f"?resource={service_id}&resolutionSeconds=60"
+        )
+
+        request = Request(
+            url,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Accept": "application/json",
+            },
+        )
+
+        with urlopen(request, timeout=10) as response:
+            return json.loads(response.read())
+
+    try:
+        cpu_data = fetch_metric("cpu")
+        memory_data = fetch_metric("memory")
+        request_data = fetch_metric("http-requests")
+
+        # Latest CPU reading from each instance
+        cpu_values = [
+            series["values"][-1]["value"]
+            for series in cpu_data
+            if series.get("values")
+        ]
+
+        # Latest memory reading from each instance
+        memory_values = [
+            series["values"][-1]["value"]
+            for series in memory_data
+            if series.get("values")
+        ]
+
+        # Total HTTP requests across all status codes
+        total_requests = sum(
+            point["value"]
+            for series in request_data
+            for point in series.get("values", [])
+        )
+
+        return {
+            "available": True,
+            "cpu": sum(cpu_values),
+            "memory_mb": round(sum(memory_values) / (1024 * 1024), 1),
+            "requests_last_hour": int(total_requests),
+        }
+
+    except (HTTPError, URLError, TimeoutError, ValueError, KeyError) as exc:
+        return {
+            "available": False,
+            "error": str(exc),
+        }
+    
 def build_dashboard(state):
     return {
         "sections": [
@@ -216,13 +286,12 @@ def build_dashboard(state):
     }
 
 
-def build_system_dashboard():
-
-
+def build_system_dashboard(days=10):
 
     User = get_user_model()
     now = timezone.now()
-    thirty_days_ago = now - timedelta(days=30)
+    since = now - timedelta(days=days)
+    prev_since = since - timedelta(days=days)
 
     # --------------------------------------------------
     # Database health
@@ -242,42 +311,91 @@ def build_system_dashboard():
     except Exception as exc:
         database["error"] = str(exc)
 
-     # --------------------------------------------------
-    # Content totals by state
+    # --------------------------------------------------
+    # Content totals and activity by state
     # --------------------------------------------------
     content_by_state = []
 
     for state in State.objects.all().order_by("abbr"):
-        organizations = Organization.objects.filter(
-            home_state=state
-        ).count()
 
-        locations = Location.objects.filter(
-            org__home_state=state
-        ).count()
+        org_ids = Organization.objects.active().visible_in(state).values("pk")
 
         activities = Activity.objects.filter(
-            org__home_state=state
+            deleted=False,
+            org__in=org_ids,
+        )
+
+        type_counts = dict(
+            activities.values_list("activity_type").annotate(n=Count("id"))
+        )
+
+        organizations = Organization.objects.active().visible_in(state).count()
+
+        locations = Location.objects.filter(
+            org__in=org_ids
         ).count()
 
-        sessions = Session.objects.filter(
-            activity__org__home_state=state
+        upcoming = Session.objects.filter(
+            activity__in=activities.values("pk"),
+            start__gte=now,
         ).count()
 
-        if organizations or locations or activities or sessions:
+        # Visitors during selected period
+        logs = ActivityLog.objects.filter(
+            state=state,
+            session_key__isnull=False,
+        ).exclude(session_key="")
+
+        visitors = (
+            logs.filter(created_at__gte=since)
+            .values("session_key")
+            .distinct()
+            .count()
+        )
+
+        # Visitors during previous equivalent period
+        prev_visitors = (
+            logs.filter(
+                created_at__gte=prev_since,
+                created_at__lt=since,
+            )
+            .values("session_key")
+            .distinct()
+            .count()
+        )
+
+        trend = (
+            round((visitors - prev_visitors) * 100 / prev_visitors)
+            if prev_visitors else None
+        )
+
+        last_update = activities.aggregate(
+            last=Max("updated_at")
+        )["last"]
+
+        volunteer = type_counts.get("v", 0)
+        learn = type_counts.get("t", 0)
+
+        if organizations or locations or volunteer or learn or upcoming:
             content_by_state.append({
                 "state": state.abbr,
                 "organizations": organizations,
                 "locations": locations,
-                "activities": activities,
-                "sessions": sessions,
+                "volunteer": volunteer,
+                "learn": learn,
+                "upcoming": upcoming,
+                "visitors": visitors,
+                "trend": trend,
+                "last_update": last_update,
             })
 
     content_totals = {
         "organizations": sum(row["organizations"] for row in content_by_state),
         "locations": sum(row["locations"] for row in content_by_state),
-        "activities": sum(row["activities"] for row in content_by_state),
-        "sessions": sum(row["sessions"] for row in content_by_state),
+        "volunteer": sum(row["volunteer"] for row in content_by_state),
+        "learn": sum(row["learn"] for row in content_by_state),
+        "upcoming": sum(row["upcoming"] for row in content_by_state),
+        "visitors": sum(row["visitors"] for row in content_by_state),
     }
 
     # --------------------------------------------------
@@ -293,19 +411,20 @@ def build_system_dashboard():
     }
 
     # --------------------------------------------------
-    # Email delivery
+    # Email delivery -- independent of reporting period
     # --------------------------------------------------
     email = get_email_summary()
 
     # --------------------------------------------------
-    # Usage over the last 30 days
+    # Usage during selected reporting period
     # --------------------------------------------------
     recent_logs = ActivityLog.objects.filter(
-        created_at__gte=thirty_days_ago
+        created_at__gte=since
     )
 
     usage = {
         "total_events": recent_logs.count(),
+
         "unique_sessions": recent_logs.exclude(
             session_key__isnull=True
         ).exclude(
@@ -340,7 +459,46 @@ def build_system_dashboard():
             action="favorite_remove"
         ).count(),
     }
+    # --------------------------------------------------
+    # Visitor engagement chart
+    # --------------------------------------------------
+    engagement_chart = [
+        {
+            "label": "Activity list views",
+            "count": usage["activity_views"],
+        },
+        {
+            "label": "Organization list views",
+            "count": usage["organization_views"],
+        },
+        {
+            "label": "Calendar views",
+            "count": usage["calendar_views"],
+        },
+        {
+            "label": "Map views",
+            "count": usage["map_views"],
+        },
+        {
+            "label": "Interest clicks",
+            "count": usage["interest_clicks"],
+        },
+        {
+            "label": "Favorites added",
+            "count": usage["favorites_added"],
+        },
+    ]
 
+    max_count = max(
+        (item["count"] for item in engagement_chart),
+        default=0,
+    )
+
+    for item in engagement_chart:
+        item["percent"] = (
+            round(item["count"] * 100 / max_count)
+            if max_count else 0
+        )
     # --------------------------------------------------
     # Recent administrative/content activity
     # --------------------------------------------------
@@ -360,7 +518,10 @@ def build_system_dashboard():
 
     recent_admin_activity = (
         ActivityLog.objects
-        .filter(action__in=administrative_actions)
+        .filter(
+            action__in=administrative_actions,
+            created_at__gte=since,
+        )
         .select_related("user", "state", "org")
         .order_by("-created_at")[:10]
     )
@@ -397,12 +558,14 @@ def build_system_dashboard():
     }
 
     return {
+        "days": days,
         "database": database,
         "content_by_state": content_by_state,
         "content_totals": content_totals,
         "users": users,
         "email": email,
         "usage": usage,
+        "engagement_chart": engagement_chart,
         "recent_admin_activity": recent_admin_activity,
         "freshness": freshness,
         "application": application,

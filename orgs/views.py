@@ -72,8 +72,20 @@ def run_cleanup_old_imports(request):
 
 
 
-@staff_member_required
+@login_required
 def run_update_latlng(request):
+    state = request.state
+    is_state_admin = (
+            request.user.is_authenticated
+            and request.user.profile.state_admin_roles.filter(state=state).exists()
+        )
+    
+    if not (
+            request.user.is_superuser
+            or request.user.is_staff
+            or is_state_admin
+        ):
+            raise PermissionDenied
     output = None
 
     if request.method == "POST":
@@ -93,11 +105,22 @@ def run_update_latlng(request):
 
 
 @login_required
-@staff_member_required
 def org_enrollment_list(request):
     from django.db.models import Case, When, Value, IntegerField
-
-    enrollments = OrganizationEnrollmentRequest.objects.filter(state=request.state).annotate(
+    state = request.state
+    is_state_admin = (
+            request.user.is_authenticated
+            and request.user.profile.state_admin_roles.filter(state=state).exists()
+        )
+    
+    if not (
+            request.user.is_superuser
+            or request.user.is_staff
+            or is_state_admin
+        ):
+            raise PermissionDenied
+    
+    enrollments = OrganizationEnrollmentRequest.objects.filter(state=state).annotate(
         pending_first=Case(
             When(status="p", then=Value(0)),
             default=Value(1),
@@ -117,10 +140,24 @@ def help_video(request, video_id):
 
 
 
-@staff_member_required
+@login_required
 @state_required
 def org_deny(request, enrollment_id):
+    state = request.state
 
+    is_state_admin = (
+                request.user.is_authenticated
+                and request.user.profile.state_admin_roles.filter(state=state).exists()
+            )
+        
+    if not (
+                request.user.is_superuser
+                or request.user.is_staff
+                or is_state_admin
+            ):
+            raise PermissionDenied
+
+        
     enrollment = get_object_or_404(
         OrganizationEnrollmentRequest,
         id=enrollment_id,
@@ -156,10 +193,23 @@ def org_deny(request, enrollment_id):
 
     return redirect("org_enrollment_list")
 
-@staff_member_required
+
 @state_required
 @transaction.atomic
 def org_approve(request, enrollment_id):
+    state = request.state
+    is_state_admin = (
+                request.user.is_authenticated
+                and request.user.profile.state_admin_roles.filter(state=state).exists()
+            )
+        
+    if not (
+                request.user.is_superuser
+                or request.user.is_staff
+                or is_state_admin
+            ):
+                raise PermissionDenied
+        
     enrollment = get_object_or_404(OrganizationEnrollmentRequest, id=enrollment_id, state=request.state)
     if request.method != "POST":
         return render(request, "orgs/org_approve.html", {"enrollment": enrollment})
@@ -271,9 +321,22 @@ def org_approve(request, enrollment_id):
     messages.success(request, f"Organization '{org.org_name}' has been approved and created.")
     return redirect("org_enrollment_list")
 
+@login_required
 @state_required
-@staff_member_required
 def org_mgr_reminder(request, enrollment_id):
+    state=request.state
+    is_state_admin = (
+                request.user.is_authenticated
+                and request.user.profile.state_admin_roles.filter(state=state).exists()
+            )
+        
+    if not (
+                request.user.is_superuser
+                or request.user.is_staff
+                or is_state_admin
+            ):
+                raise PermissionDenied
+        
     enrollment = get_object_or_404(OrganizationEnrollmentRequest, id=enrollment_id, state=request.state)
     
     email = enrollment.contact_email.lower().strip()
@@ -334,6 +397,7 @@ def orgs(request):
         "region",
         "has_volunteer",
         "has_training",
+        "is_national",
     ]
 
     has_filters = any(request.GET.get(param) for param in filter_params)
@@ -386,7 +450,7 @@ def orgs(request):
         data = filter_form.cleaned_data
         has_volunteer = data.get("has_volunteer")
         has_training = data.get("has_training")
-        
+        is_national = data.get("is_national")
         if data.get("org"):
             org_queryset=org_queryset.filter(id=data["org"].id)
 
@@ -424,6 +488,8 @@ def orgs(request):
             org_queryset = org_queryset.filter(
                 id__in=training_orgs
             )
+        if data.get("is_national"):
+            org_queryset = org_queryset.filter(is_national=True)
 
         for org in org_queryset:
                 
@@ -534,8 +600,8 @@ def org_mgmt(request):
     )
     locations_qs = Location.objects.active()
 
-    # is_staff gets to see all the organizations
-    if request.user.is_staff:
+    # is_staff gets to see all the organizations or state administrators
+    if StateAdmin.objects.filter( profile=request.user.profile, state=state).exists() or request.user.is_staff:
         orgs = (Organization.objects
         .active().visible_in(state)
         .annotate(
@@ -563,7 +629,7 @@ def org_mgmt(request):
     # if you are not is_staff, you have to be in the OrgManagers table to see the org on this page.
     else:
         orgs = (
-            Organization.objects.active().visible_in(state)
+            Organization.objects.active()
             .filter(managed__profile=request.user.profile)
             .distinct()
             .annotate(
@@ -1154,7 +1220,7 @@ def locations(request):
     )
 
 @login_required
-@staff_member_required
+@state_required
 def staff_user_manage(request):
 
     target_user = None
@@ -1312,9 +1378,21 @@ def staff_user_manage(request):
     })
 
 @state_required
-@staff_member_required
+@login_required
 def location_manage(request):
     state=request.state
+    is_state_admin = (
+                request.user.is_authenticated
+                and request.user.profile.state_admin_roles.filter(state=state).exists()
+            )
+        
+    if not (
+                request.user.is_superuser
+                or request.user.is_staff
+                or is_state_admin
+            ):
+                raise PermissionDenied
+        
     duplicate_groups = (
         Location.objects.for_state(state)
         .filter(deleted=False)
@@ -1418,11 +1496,23 @@ def location_manage(request):
     })
 
 
-@staff_member_required
+@login_required
 @state_required
 @transaction.atomic
 def location_action(request, location_id):
     state=request.state
+    is_state_admin = (
+                request.user.is_authenticated
+                and request.user.profile.state_admin_roles.filter(state=state).exists()
+            )
+        
+    if not (
+                request.user.is_superuser
+                or request.user.is_staff
+                or is_state_admin
+            ):
+                raise PermissionDenied
+        
     location = get_object_or_404(Location.objects.for_state(state).active(), id=location_id, deleted=False)
 
     if request.method != "POST":
@@ -3323,14 +3413,27 @@ def news(request):
     )
 
 
-@staff_member_required
-@superuser_required
+
 @state_required
 def staff_dashboard(request):
     """
     Administrative dashboard summarizing the health of WildPaths.
     """
-    state=request.state
+
+    state = request.state
+
+    is_state_admin = (
+        request.user.is_authenticated
+        and request.user.profile.state_admin_roles.filter(state=state).exists()
+    )
+
+    if not (
+        request.user.is_superuser
+        or request.user.is_staff
+        or is_state_admin
+    ):
+        raise PermissionDenied
+
 
     context = build_dashboard(state)
 
@@ -3341,7 +3444,6 @@ def staff_dashboard(request):
     )
 
 @login_required
-@staff_member_required
 def staff_landing(request):
     return render(request, "orgs/staff/staff_landing.html")
     
@@ -3360,9 +3462,20 @@ def county_list(request):
     })
 
 @login_required
-@staff_member_required
 def staff_orgs_nomgr(request):
     state=request.state
+    is_state_admin = (
+            request.user.is_authenticated
+            and request.user.profile.state_admin_roles.filter(state=state).exists()
+        )
+    
+    if not (
+            request.user.is_superuser
+            or request.user.is_staff
+            or is_state_admin
+        ):
+            raise PermissionDenied
+    
     orgs = OrganizationEnrollmentRequest.objects.filter(
                 status="a",
                 created_org__isnull=False,
@@ -3377,9 +3490,20 @@ def staff_orgs_nomgr(request):
                 })
 
 @state_required
-@staff_member_required
 def staff_clicked_activities(request):
     state = request.state
+    is_state_admin = (
+            request.user.is_authenticated
+            and request.user.profile.state_admin_roles.filter(state=state).exists()
+        )
+    
+    if not (
+            request.user.is_superuser
+            or request.user.is_staff
+            or is_state_admin
+        ):
+            raise PermissionDenied
+    
     days = int(request.GET.get("days", 30))
     since = timezone.now() - timedelta(days=days)
 
@@ -3410,9 +3534,19 @@ def staff_clicked_activities(request):
     })
 
 @state_required
-@staff_member_required
 def staff_clicked_actions(request):
     state = request.state
+    is_state_admin = (
+            request.user.is_authenticated
+            and request.user.profile.state_admin_roles.filter(state=state).exists()
+        )
+    
+    if not (
+            request.user.is_superuser
+            or request.user.is_staff
+            or is_state_admin
+        ):
+            raise PermissionDenied
     days = int(request.GET.get("days", 30))
     since = timezone.now() - timedelta(days=days)
 
@@ -3443,10 +3577,33 @@ def staff_clicked_actions(request):
     })
 
 
-@staff_member_required
-@state_required
+@login_required
 def staff_activitylog(request):
     state=request.state
+    is_state_admin = (
+                request.user.is_authenticated
+                and request.user.profile.state_admin_roles.filter(state=state).exists()
+            )
+        
+    if not (
+                request.user.is_superuser
+                or request.user.is_staff
+                or is_state_admin
+            ):
+                raise PermissionDenied
+        
+    is_state_admin = (
+            request.user.is_authenticated
+            and request.user.profile.state_admin_roles.filter(state=state).exists()
+        )
+    
+    if not (
+            request.user.is_superuser
+            or request.user.is_staff
+            or is_state_admin
+        ):
+            raise PermissionDenied
+    
     action_counts = (
         ActivityLog.objects
         .annotate(date=TruncDate("created_at"))
@@ -3460,11 +3617,20 @@ def staff_activitylog(request):
     })
 
 
-@staff_member_required
-@state_required
+@login_required
 def location_latlng(request):
     state=request.state
+    is_state_admin = (
+        request.user.is_authenticated
+        and request.user.profile.state_admin_roles.filter(state=state).exists()
+    )
 
+    if not (
+        request.user.is_superuser
+        or request.user.is_staff
+        or is_state_admin
+    ):
+        raise PermissionDenied
     if request.method == "POST":
         location_id = request.POST.get("location_id")
         new_status = request.POST.get("geocode_status")
@@ -3554,7 +3720,17 @@ def staff_state_summary(request):
 @user_passes_test(lambda u: u.is_superuser)
 def system_dashboard(request):
 
-    dashboard = build_system_dashboard()
+    days = request.GET.get("days", "30")
+
+    try:
+        days = int(days)
+    except (TypeError, ValueError):
+        days = 30
+
+    if days not in (7, 30, 90, 365):
+        days = 30
+
+    dashboard = build_system_dashboard(days=days)
     backup_status = get_backup_status("prod")
 
     if backup_status and backup_status.get("last_success"):
@@ -3588,5 +3764,6 @@ def system_dashboard(request):
         {
             "dashboard": dashboard,
             "backup_status": backup_status,
+            "days": days,
         },
     )

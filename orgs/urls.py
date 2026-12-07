@@ -98,6 +98,7 @@ urlpatterns = [
     path("about/",views.render_markdown, {"filename": "about"}, name="about"),
     path("feedback/", views.feedback_view, name="feedback"),
     path("for_org/", views.render_markdown, {"filename": "for_orgs"}, name="for_orgs"),
+    path("for_state_admins/", views.render_markdown, {"filename": "for_state_admins"}, name="for_state_admins"),
     path("help/",views.help, name="help"),
     path("help/video/<str:video_id>/",views.help_video, name="help_video"),
     path("countylist/", views.county_list, name="county_list"),

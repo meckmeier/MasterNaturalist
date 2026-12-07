@@ -29,7 +29,11 @@
         Has Training Activities
         {{ filter_form.errors}}
     </div>
-    
+    <div class="mb-3">
+        {{ filter_form.is_national }}
+        Is National
+        {{ filter_form.errors}}
+        </div>  
     <div class="mb-3">
         {{ filter_form.region.label_tag}}
         {{ filter_form.region }}

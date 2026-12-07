@@ -21,10 +21,16 @@
         </div>
     {% endif %}
     <div class = "me-form-grid {% if view_only %}view-mode{% endif %}">
-        <div class ="me-form-field-full">
+        <div class ="me-form-field">
             Organization Name:
             {{ form.org_name}}
             {{ form.org_name.errors }}
+        </div>
+        <div></div>
+        <div class ="me-form-field">
+            {{form.home_state.label_tag}}
+            {{form.home_state}}
+            {{form.home_state.errors}}
         </div>
         <div class ="me-form-field-full">
             {{ form.about.label_tag }}

@@ -169,7 +169,7 @@ class OrgForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["home_state"].queryset = State.objects.filter(is_active=True)
-        self.fields["home_state"].disabled = True
+        self.fields["home_state"].disabled = False
         if self.instance and self.instance.pk:
             # editing: show the org's own home state
             field.queryset = State.objects.filter(pk=self.instance.home_state_id)
@@ -451,7 +451,11 @@ class OrgFilterForm(forms.Form):
         label="Learn",
         widget=forms.CheckboxInput(attrs={"class": "form-check-input"})
     )
-   
+    is_national = forms.BooleanField(
+        required=False,
+        label="National",
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"})
+    )
     region = forms.ModelChoiceField(
         queryset=Region.objects.none().order_by ("name"),
         required=False,

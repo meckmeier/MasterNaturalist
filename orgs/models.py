@@ -160,6 +160,7 @@ class Profile(models.Model):
     def is_org_manager(self):
         return self.managers.exists()
 
+
 class StateAdmin(models.Model):
     profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="state_admin_roles")
     state = models.ForeignKey(State, on_delete=models.CASCADE, related_name="admins")
@@ -177,7 +178,7 @@ class OrgQuerySet(models.QuerySet):
 
     def visible_in(self, state):
         return self.filter(
-            Q(home_state=state) | Q(states_served=state)
+            Q(home_state=state) | Q(states_served=state) | Q(is_national=True)
         ).distinct()
     
 class Organization(models.Model):
