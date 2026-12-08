@@ -1,5 +1,5 @@
+```django
 {% extends "orgs/layout.html" %}
-
 
 {% block body %}
 <div class="me-page">
@@ -7,24 +7,24 @@
 
     <h1>Create Account</h1>
 
-    
-
-    <form method="post" novalidate >
+    <form method="post" novalidate>
 
         {% csrf_token %}
+
         {% if form.errors %}
         <div class="alert alert-danger">
             {{ form.errors }}
         </div>
         {% endif %}
+
         {{ form.non_field_errors }}
-        
 
         <div class="form-field">
             {{ form.username.label_tag }}
             {{ form.username }}
             {{ form.username.errors }}
         </div>
+
         <div></div>
 
         <div class="form-field">
@@ -33,35 +33,67 @@
             {{ form.email.errors }}
         </div>
 
+        <!-- Password -->
         <div class="mb-3">
             {{ form.password1.label_tag }}
-            {{ form.password1 }}
+
+            <div class="input-group">
+                {{ form.password1 }}
+
+                <button
+                    class="btn btn-outline-secondary"
+                    type="button"
+                    data-toggle-password
+                    aria-label="Show password"
+                    title="Show password">
+                    <i class="bi bi-eye"></i>
+                </button>
+            </div>
+
             {{ form.password1.errors }}
         </div>
 
+        <!-- Confirm Password -->
         <div class="mb-3">
             {{ form.password2.label_tag }}
-            {{ form.password2 }}
+
+            <div class="input-group">
+                {{ form.password2 }}
+
+                <button
+                    class="btn btn-outline-secondary"
+                    type="button"
+                    data-toggle-password
+                    aria-label="Show password"
+                    title="Show password">
+                    <i class="bi bi-eye"></i>
+                </button>
+            </div>
+
             {{ form.password2.errors }}
         </div>
-You must agree to the terms of service: 
+
+        You must agree to the terms of service:
+
         {% if form.accept_terms %}
             <div class="form-check mb-3">
-            {{ form.accept_terms }}
-            <label class="form-check-label" for="{{ form.accept_terms.id_for_label }}">
-                I agree to the
-                <a href="{% url 'terms' %}" target="_blank">Terms of Service</a>
-                and
-                <a href="{% url 'privacy' %}" target="_blank">Privacy Policy</a>.
-            </label>
-            {{ form.accept_terms.errors }}
+                {{ form.accept_terms }}
+                <label class="form-check-label"
+                       for="{{ form.accept_terms.id_for_label }}">
+                    I agree to the
+                    <a href="{% url 'terms' %}" target="_blank">Terms of Service</a>
+                    and
+                    <a href="{% url 'privacy' %}" target="_blank">Privacy Policy</a>.
+                </label>
+                {{ form.accept_terms.errors }}
             </div>
-            {% endif %}
+        {% endif %}
+
         <div class="mb-3">
             {{ form.turnstile }}
             {{ form.turnstile.errors }}
         </div>
-       
+
         <button type="submit" class="me-text-btn">
             Create Account
         </button>
@@ -70,4 +102,40 @@ You must agree to the terms of service:
 
 </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    document.querySelectorAll('[data-toggle-password]').forEach(function (toggle) {
+
+        const password = toggle.parentElement.querySelector('input');
+        const icon = toggle.querySelector('i');
+
+        if (!password) return;
+
+        toggle.addEventListener('click', function () {
+
+            const showing = password.type === 'password';
+
+            password.type = showing ? 'text' : 'password';
+
+            icon.classList.toggle('bi-eye', !showing);
+            icon.classList.toggle('bi-eye-slash', showing);
+
+            toggle.setAttribute(
+                'aria-label',
+                showing ? 'Hide password' : 'Show password'
+            );
+
+            toggle.setAttribute(
+                'title',
+                showing ? 'Hide password' : 'Show password'
+            );
+        });
+    });
+
+});
+</script>
+
 {% endblock %}
+```
