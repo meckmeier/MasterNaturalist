@@ -1,3 +1,4 @@
+```django
 {% extends "orgs/layout.html" %}
 
 {% block body %}
@@ -8,29 +9,83 @@
         <div>{{ message }}</div>
     {% endif %}
 
-  <form method="post" action="{% url 'account_login' %}" novalidate>
-    {% csrf_token %}
+    <form method="post" action="{% url 'account_login' %}" novalidate>
+        {% csrf_token %}
 
-    {{ form.non_field_errors }}
+        {{ form.non_field_errors }}
 
-    <div class="form-group mb-3">
-        <input autofocus class="form-control" type="text" name="login" placeholder="Email or username">
-        {{ form.login.errors }}
-    </div>
+        <div class="form-group mb-3">
+            <input autofocus
+                   class="form-control"
+                   type="text"
+                   name="login"
+                   placeholder="Email or username"
+                   autocomplete="username">
+            {{ form.login.errors }}
+        </div>
 
-    <div class="form-group mb-3">
-        <input class="form-control" type="password" name="password" placeholder="Password">
-        {{ form.password.errors }}
-    </div>
+        <div class="form-group mb-3">
+            <div class="input-group">
+                <input
+                    class="form-control"
+                    type="password"
+                    name="password"
+                    id="id_password"
+                    placeholder="Password"
+                    autocomplete="current-password">
 
-    <div class="text-end mb-3">
-        <a href="{% url 'account_reset_password' %}">Forgot password?</a>
-    </div>
+                <button
+                    class="btn btn-outline-secondary"
+                    type="button"
+                    id="togglePassword"
+                    aria-label="Show password"
+                    title="Show password">
+                    <i class="bi bi-eye" id="passwordIcon"></i>
+                </button>
+            </div>
+            {{ form.password.errors }}
+        </div>
 
-   <button class="me-text-btn" type="submit">Login</button>
-</form>
+        <div class="text-end mb-3">
+            <a href="{% url 'account_reset_password' %}">
+                Forgot password?
+            </a>
+        </div>
+
+        <button class="me-text-btn" type="submit">Login</button>
+    </form>
 
     <a href="{% url 'account_signup' %}" class="me-btn-text">
-       Register here</a> to create a new login.
+        Register here</a> to create a new login.
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const password = document.getElementById('id_password');
+    const toggle = document.getElementById('togglePassword');
+    const icon = document.getElementById('passwordIcon');
+
+    if (!password || !toggle) return;
+
+    toggle.addEventListener('click', function () {
+        const showing = password.type === 'password';
+
+        password.type = showing ? 'text' : 'password';
+
+        icon.classList.toggle('bi-eye', !showing);
+        icon.classList.toggle('bi-eye-slash', showing);
+
+        toggle.setAttribute(
+            'aria-label',
+            showing ? 'Hide password' : 'Show password'
+        );
+
+        toggle.setAttribute(
+            'title',
+            showing ? 'Hide password' : 'Show password'
+        );
+    });
+});
+</script>
 {% endblock %}
+```
