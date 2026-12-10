@@ -11,13 +11,13 @@
     <div class="help-grid help-grid-video">
 
         <a href="{% url 'help_video' 'dsRXksbIUek' %}" class="help-card help-card-video" >
-        <img src="{% static 'orgs/images/wpwlogo13_9d.svg'%}" class="help-logo">
+        <img src="{% static current_state.logo %}" class="help-logo">
         <div class="help-body">
             <h3 class="help-header">Welcome</h3>
-            <div class="help-description">Learn how to navigate and use the Wild Paths Wisconsin.org platform.</div>
+            <div class="help-description">Learn how to navigate and use the Wild Paths platform.</div>
             <div class="help-time">Estimated time: 3 minutes</div>
         </div></a>
-          <a href="{% url 'about'%}" class="help-card"><i class="bi bi-file-earmark-text" style="font-size: 2rem;"></i>About Wild Paths Wisconsin</a>
+          <a href="{% url 'about'%}" class="help-card"><i class="bi bi-file-earmark-text" style="font-size: 2rem;"></i>About Wild Paths</a>
 
 </div>
 </div>
@@ -27,11 +27,11 @@
 
         <a href="{% url 'help_video' 'JQGi6E5FEAY' %}" class="help-card help-card-video">
   
-            <img src="{% static 'orgs/images/wpwlogo13_9d.svg' %}" class="help-logo">
+            <img src="{% static current_state.logo %}" class="help-logo">
             <div class="help-body">
                 <h3 class="help-header">Add Your Organization</h3>
                 <div class="help-description">
-                    Learn how to add your organization to the Wild Paths Wisconsin.org platform. You will also learn how to create a login and see your organization management page.
+                    Learn how to add your organization to the Wild Paths platform. You will also learn how to create a login and see your organization management page.
                 </div>
                 <div class="help-time">
                     Estimated time: 2 minutes
@@ -40,18 +40,18 @@
         </a>
 
             <a href="{% url 'help_video' 'osgj4g_XLzQ' %}" class="help-card help-card-video">
-             <img src="{% static 'orgs/images/wpwlogo13_9d.svg'%}" class="help-logo">
+             <img src="{% static current_state.logo %}" class="help-logo">
             <div class="help-body">
                 <h3 class="help-header">Manage Your Organization</h3>
                 <div class="help-description">
-                    Learn how to manage your organization's information, locations, and activities on the Wild Paths Wisconsin.org platform.
+                    Learn how to manage your organization's information, locations, and activities on the Wild Paths platform.
                 </div>
                 <div class="help-time">Estimated time: 4 minutes</div>
                 </div>
             </a>
   
              <a href="{% url 'help_video' 'Yb-QdiKP_D4' %}" class="help-card help-card-video">
-             <img src="{% static 'orgs/images/wpwlogo13_9d.svg'%}" class="help-logo">
+             <img src="{% static current_state.logo %}" class="help-logo">
             <div class="help-body">
                 <h3 class="help-header">Upload Multiple Activities</h3>
                 <div class="help-description">
@@ -72,8 +72,9 @@
 
     <div class="me-card">
           <h4>Collaborating Organizations</h4>
-            <a class="help-card" href="https://wimasternaturalist.org/" target="_blank"><img src="{% static 'orgs/images/mstr_nat_and_ext.png'%}" width ="100" class="img-fluid">
-            Learn More about Wisconsin Master Naturalists</a>
+          <a class= "help-card" href="{{ current_state.org_url }}">
+<img src="{% static current_state.logo %}" width ="100" class="img-fluid">
+            Learn More about {{ current_state.org_name }}</a>
 
         </div>
         <a class="help-card" href="{% url 'for_state_admins'%}" target="_blank"><i class="bi bi-file-earmark-text" style="font-size: 2rem;">

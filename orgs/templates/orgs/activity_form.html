@@ -4,7 +4,292 @@
 
 {% block body %}
 {% load static %}
-<div class="me-page">
+
+<style>
+/* ==========================================
+   ACTIVITY FORM - PAGE SPECIFIC STYLES
+   ========================================== */
+
+/* Give this page more of the available width */
+.activity-form-page {
+    max-width: 1600px;
+}
+
+/* Form container */
+.activity-form-page .me-form {
+    padding: 1.25rem;
+}
+
+/* Main activity information grid */
+.activity-form-page .me-form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem 1.5rem;
+    align-items: start;
+}
+
+.activity-form-page .me-form-field-full {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.activity-form-page .me-form-field {
+    min-width: 0;
+}
+
+.activity-form-page .me-form-grid input:not([type="checkbox"]),
+.activity-form-page .me-form-grid textarea,
+.activity-form-page .me-form-grid select {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* Keywords */
+.activity-form-page .category-group {
+    margin-bottom: .75rem;
+}
+
+.activity-form-page .category-group-title {
+    margin-bottom: .35rem;
+}
+
+.activity-form-page .category-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem 1.25rem;
+}
+
+.activity-form-page .category-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    white-space: nowrap;
+}
+
+/* ==========================================
+   SESSION TABLE
+   ========================================== */
+
+.activity-form-page .me-formset-table {
+    width: 100%;
+    table-layout: auto;
+    border-collapse: separate;
+    border-spacing: 5px 0;
+    margin-top: .5rem;
+}
+
+.activity-form-page .me-formset-table th {
+    font-size: .85rem;
+    font-weight: 600;
+    vertical-align: bottom;
+    padding: .5rem .35rem;
+    white-space: normal;
+}
+
+.activity-form-page .me-formset-table td {
+    padding: .65rem .35rem;
+    vertical-align: top;
+    min-width: 0;
+}
+
+.activity-form-page .me-formset-table tbody tr.formset-row td {
+    border-bottom: 2px solid #c8d2c8;
+}
+
+.activity-form-page .me-formset-table input:not([type="checkbox"]),
+.activity-form-page .me-formset-table select,
+.activity-form-page .me-formset-table textarea {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 5px;
+    font-size: .85rem;
+}
+
+/* Location display and button */
+.activity-form-page .loc-group {
+    min-width: 0;
+}
+
+.activity-form-page .selected-location-display {
+    min-height: 34px;
+    overflow-wrap: anywhere;
+    font-size: .8rem;
+}
+
+.activity-form-page .me-formset-table .open-location-search {
+    height: 36px;
+    margin: 3px 0;
+    box-shadow: none;
+}
+
+.activity-form-page .me-formset-table .open-location-search .me-btn-icon {
+    width: 34px;
+}
+
+.activity-form-page .me-formset-table .open-location-search .me-btn-label {
+    font-size: .75rem;
+    padding: 0 .4rem;
+}
+
+/* Date fields */
+.activity-form-page .date-content {
+    min-width: 0;
+}
+
+.activity-form-page .ongoing-help {
+    font-size: .72rem;
+    margin-top: .25rem;
+}
+
+.activity-form-page .date-content input {
+    margin-bottom: .25rem;
+}
+
+/* Delete button */
+.activity-form-page .delete-session {
+    background: none;
+    border: none;
+    padding: 5px;
+    color: #888;
+    cursor: pointer;
+    font-size: 1rem;
+}
+
+.activity-form-page .delete-session:hover {
+    color: #dc3545;
+}
+
+.activity-form-page .delete-session:focus-visible {
+    outline: 2px solid #0d6efd;
+    border-radius: 4px;
+}
+
+/* Session actions */
+.activity-form-page #add-btn {
+    margin: .75rem 0;
+}
+
+/* Save actions */
+.activity-form-page .activity-save-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: .5rem;
+    margin: .75rem 0;
+}
+
+.activity-form-page .activity-save-actions .me-btn {
+    margin: 3px;
+}
+.activity-form-page .delete-cell input[type="checkbox"] {
+    display: none;
+}
+/* ==========================================
+   TABLET
+   ========================================== */
+
+@media (max-width: 1100px) {
+    .activity-form-page .me-form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .activity-form-page .me-form-field-full {
+        grid-column: 1 / -1;
+    }
+}
+
+/* ==========================================
+   MOBILE SESSION LAYOUT
+   ========================================== */
+
+@media (max-width: 1000px) {
+
+    .activity-form-page .me-formset-table,
+    .activity-form-page .me-formset-table tbody,
+    .activity-form-page .me-formset-table tr,
+    .activity-form-page .me-formset-table td {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .activity-form-page .me-formset-table {
+        border-spacing: 0;
+    }
+
+    .activity-form-page .me-formset-table thead {
+        display: none;
+    }
+
+    .activity-form-page .me-formset-table tr.formset-row {
+        margin-bottom: 1rem;
+        padding: .75rem;
+        border: 1px solid #d5ddd5;
+        border-radius: 8px;
+        background: rgba(255,255,255,.45);
+    }
+
+    .activity-form-page .me-formset-table td {
+        padding: .35rem 0;
+    }
+
+    .activity-form-page .me-formset-table td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: .78rem;
+        font-weight: 600;
+        margin-bottom: .2rem;
+    }
+
+    .activity-form-page .me-formset-table .delete-cell {
+        text-align: right;
+    }
+
+    .activity-form-page .me-formset-table .delete-cell::before {
+        display: none;
+    }
+
+    .activity-form-page .me-formset-table .open-location-search {
+        margin-top: .4rem;
+    }
+}
+
+/* ==========================================
+   SMALL MOBILE
+   ========================================== */
+
+@media (max-width: 700px) {
+
+    .activity-form-page {
+        padding: 0 .5rem;
+    }
+
+    .activity-form-page .me-form {
+        padding: .75rem;
+    }
+
+    .activity-form-page .me-form-grid {
+        grid-template-columns: 1fr;
+        gap: .75rem;
+    }
+
+    .activity-form-page .me-form-field-full {
+        grid-column: 1;
+    }
+
+    .activity-form-page .activity-save-actions {
+        justify-content: center;
+    }
+}
+
+/* Keep the hidden formset template hidden */
+.activity-form-page .form-template {
+    display: none !important;
+}
+</style>
+
+<div class="me-page activity-form-page">
 <h2>Activity</h2>
 {%if messages %}
     <ul class="messages">
@@ -23,7 +308,7 @@
     </div>
 {% endif %}
 
-<form class="me-form"method="post" id="activity-form" 
+<form class="me-form" method="post" id="activity-form" 
     data-default-location="{{ default_location_id }}" data-org-id="{{ activity.org.id }}" 
     novalidate autocomplete="off">
  {% csrf_token %}
@@ -116,7 +401,6 @@
         <div class="me-form-field">
             <i class="bi bi-currency-dollar " data-bs-toggle="tooltip" title="Training has a cost for participants"></i>
             {{ activity_form.has_cost }}            
-             <span class="error-text
             <span class="error-text">{{ activity_form.has_cost.errors }}</span>
         </div>
         <div class="me-form-field">
@@ -163,6 +447,7 @@
                         <th><i class="bi bi-info-circle" data-bs-toggle="tooltip" title="If checked, this session will be listed as ongoing and start/end dates will be hidden. Clear the check to show the start/end dates."> Ongoing</i></th>
                         <th>Activity Date</th>
                         <th>Time (optional) </th>
+                        <th>Delete</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -229,22 +514,25 @@
                             {{form.session_comment}}
                             {{form.session_comment.errors}}
                         </td>
+                         <td class="delete-cell">
+                             {{ form.DELETE }}
+                                 <button type="button"
+                                    class="delete-session"
+                                    title="Delete session"
+                                    aria-label="Delete session">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </td>
                     </tr>
-                    <tr><hr></tr>
+                    
   
                     
             {% empty %}
                     <tr class="empty-hint">
-                        <td colspan="4">No sessions added.</td>
+                        <td colspan="7">No sessions added.</td>
                     </tr>
             {% endfor %}
-                     {% if form.non_field_errors %}
-                        <tr>
-                            <td colspan="7" class="error-text">
-                                {{ form.non_field_errors }}
-                            </td>
-                        </tr>
-                        {% endif %}
+                     
                         <tr class="me-formset-row form-template" style="display:none;">
                         {% for hidden in session_formset.empty_form.hidden_fields %}
                             {{ hidden }}
@@ -270,8 +558,17 @@
                             {{ session_formset.empty_form.end }}</div>
                             </div></td>
                         <td  data-label="Time Comment">{{ session_formset.empty_form.session_comment}}</td>
+                        <td class="delete-cell">
+                             {{ session_formset.empty_form.DELETE }}
+                                 <button type="button"
+                                    class="delete-session"
+                                    title="Delete session"
+                                    aria-label="Delete session">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </td>
                         </tr>
-                        <tr><hr></tr>
+                        
                        
 
             </tbody>
@@ -299,15 +596,15 @@
     ⚠️ An activity with this name already exists for this organization.
     Are you sure you want to add another?
   </div>
-
+<div class="activity-save-actions">
   <button class="me-btn" type="submit" name="confirm_duplicate" value="1">
     <span><i class="bi bi-check-square me-btn-icon"></i></span>
     <span class="me-btn-label">Yes, add anyway</span>
-  </button>
-
+  </button></div>
+<div class="activity-save-actions">
   <a href="" class="me-btn">
     <span><i class="bi bi-x-square me-btn-icon"></i></span>
-    <span class="me-btn-label">Cancel<span></span></a>
+    <span class="me-btn-label">Cancel<span></span></a></div>
 {% else %}
 
        <button type ="submit" class="me-btn">
@@ -338,5 +635,21 @@
 </div>
 {% endblock %}
 {% block extrajs%}
-  <script src="{% static 'locationpicker.js' %}"></script>
+  <script src="{% static 'locationpicker.js' %}">
+  </script>
+  <script>
+    document.addEventListener('click', function(e) {
+    const button = e.target.closest('.delete-session');
+
+    if (!button) return;
+
+    const row = button.closest('.formset-row');
+    const deleteInput = row.querySelector('input[name$="-DELETE"]');
+
+    if (deleteInput) {
+        deleteInput.checked = true;
+        row.style.display = 'none';
+    }
+});
+  </script>
 {% endblock %}

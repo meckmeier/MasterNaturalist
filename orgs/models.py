@@ -51,6 +51,8 @@ class State(models.Model):
     map_center_lng = models.FloatField(null=True, blank=True)
     map_zoom = models.PositiveSmallIntegerField(default=7)
     contact_email = models.EmailField(blank=True)
+    org_name = models.CharField(max_length=255, default="", blank=True)
+    org_url = models.URLField(max_length=200, default="", blank=True)
     logo = models.CharField(
         max_length=200, blank=True,
         help_text="Static path, e.g. img/logos/wi.png",

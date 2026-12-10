@@ -4,9 +4,9 @@
 > ## The Mission: make it easy for any nature lover to find places to learn and volunteer. 
 
 
-Hi - I'm Mary and I am a Wisconsin Master Naturalist! <a href="https://wimasternaturalist.org/" target="_blank" rel="noopener noreferrer" title="External link to Master Naturalist site">Wisconsin Master Naturalist</a> is a great program that builds a network of well-informed volunteers dedicated to conservation service within their communities. I wanted to do all that, but I live in a pretty rural area of Wisconsin. There are things going on here, but it was not simple for me to connect to all the opportunities in my own community. So I thought "Wouldn't it be nice to make a site where **any** nature lover could find organizations that want their help?" And Wild Paths Wisconsin was born! It was nurtured in collaboration by Becky Sapper and the Wisconsin Master Naturalist program. 
+Hi - I'm Mary and I am a Wisconsin Master Naturalist! <a href="https://masternaturalist.extension.wisc.edu/" target="_blank" rel="noopener noreferrer" title="External link to Master Naturalist site">Wisconsin Master Naturalist</a> is a great program that builds a network of well-informed volunteers dedicated to conservation service within their communities. I wanted to do all that, but I live in a pretty rural area of Wisconsin. There are things going on here, but it was not simple for me to connect to all the opportunities in my own community. So I thought "Wouldn't it be nice to make a site where **any** nature lover could find organizations that want their help?" And Wild Paths  was born! 
 
-Over time, this idea felt like it could help out other states as well. So we build this current version where you can pick your state - and find convservation efforts in YOUR state as well. Each state has to register and then organizations or programs inside that state will need to register, but once it's all set up individuals will be able to see places to learn about nature and help preserve it.
+Over time, this idea felt like it could help out other states as well. So we build this current version where you can pick your state - and find conservation efforts in YOUR state as well. 
 
  <a href="/help/video/_pEHMJEaE3g/" >Play this Welcome video to learn more about using this site.</a>
 

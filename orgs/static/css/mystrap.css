@@ -195,11 +195,32 @@ a:active {
     border-spacing: 3px 0;
 }
 .me-formset-table th:nth-child(1) { width: 12%; }  /* Format */
-.me-formset-table th:nth-child(2) { width: 20%; }  /* URL */
+.me-formset-table th:nth-child(2) { width: 18%; }  /* URL */
 .me-formset-table th:nth-child(3) { width: 22%; }  /* Location */
-.me-formset-table th:nth-child(4) { width: 10%; }  /* Ongoing */
+.me-formset-table th:nth-child(4) { width: 8%; }  /* Ongoing */
 .me-formset-table th:nth-child(5) { width: 15%; }  /* Date */
 .me-formset-table th:nth-child(6) { width: 21%; }   /* Time */
+.me-formset-table th:nth-child(7) { width: 4%; }   /* Delete */
+.me-formset-table tbody tr {
+    border-bottom: 1px solid #dee2e6;
+}
+.delete-session {
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    color: #888;
+    cursor: pointer;
+    font-size: 1rem;
+}
+
+.delete-session:hover {
+    color: #dc3545;
+}
+
+.delete-session:focus-visible {
+    outline: 2px solid #0d6efd;
+    border-radius: 4px;
+}
 /* Tabs */
 .me-tabs {
   display: flex;
