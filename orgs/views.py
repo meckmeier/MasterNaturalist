@@ -3734,15 +3734,16 @@ def system_dashboard(request):
     backup_status = get_backup_status("prod")
 
     if backup_status and backup_status.get("last_success"):
-        completed_at = datetime.fromisoformat(
-            backup_status["last_success"]["completed_at"]
-        )
+        completed_at = backup_status["last_success"].get("completed_at")
+    if completed_at:
+        completed_at = datetime.fromisoformat(completed_at)
+
+        backup_status["last_success"]["completed_at"] = completed_at
 
         age = timezone.now() - completed_at
         backup_status["age_hours"] = round(
             age.total_seconds() / 3600, 1
         )
-
         if (
             backup_status.get("last_attempt", {}).get("status")
             == "failed"

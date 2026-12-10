@@ -318,7 +318,7 @@ def build_system_dashboard(days=10):
 
     for state in State.objects.all().order_by("abbr"):
 
-        org_ids = Organization.objects.active().visible_in(state).values("pk")
+        org_ids = Organization.objects.active().filter(home_state=state).values("pk")
 
         activities = Activity.objects.filter(
             deleted=False,
@@ -329,7 +329,7 @@ def build_system_dashboard(days=10):
             activities.values_list("activity_type").annotate(n=Count("id"))
         )
 
-        organizations = Organization.objects.active().visible_in(state).count()
+        organizations = org_ids.count()
 
         locations = Location.objects.filter(
             org__in=org_ids
