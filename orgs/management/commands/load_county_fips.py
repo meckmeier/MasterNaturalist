@@ -31,9 +31,6 @@ class Command(BaseCommand):
             st = State.objects.filter(abbr=abbr.upper()).first()
             if not st:
                 raise CommandError(f"Unknown state: {abbr}")
-            default_region = Region.objects.filter(state=st).order_by("code").first()
-            if opts["create_missing"] and not default_region:
-                raise CommandError(f"State {abbr} has no regions; create one first before using --create-missing")
             params = {"get": "NAME", "for": "county:*", "in": f"state:{st.fips}"}
             key = os.environ.get("CENSUS_API_KEY")
             if not key:
@@ -87,7 +84,7 @@ class Command(BaseCommand):
                     if opts["create_missing"]:
                         for fips, short in unmatched_census:
                             County.objects.create(
-                                state=st, fips=fips, region=default_region,
+                                state=st, fips=fips,
                                 county_name=re.sub(r"\s+County$", "", short),
                             )
                 self.stdout.write(self.style.SUCCESS("  Saved."))

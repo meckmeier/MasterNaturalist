@@ -819,7 +819,6 @@ class FeedbackForm(forms.ModelForm):
         }
 
 
-
 class AddOrgManagerForm(forms.Form):
     profile_id = forms.IntegerField(widget=forms.HiddenInput())
     role = forms.ChoiceField(choices=OrgManager.ROLE_CHOICES)
@@ -852,3 +851,36 @@ class AddOrgManagerForm(forms.Form):
             profile=self.profile_obj,
             role=self.cleaned_data["role"]
         )
+
+class RegionForm(forms.ModelForm):
+    class Meta:
+        model = Region
+        fields = ["name", "code"]
+        widgets = {
+            "name": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "e.g. Northwest",
+            }),
+            "code": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "e.g. NW",
+                "maxlength": 2,
+            }),
+        }
+
+    def clean_code(self):
+        code = self.cleaned_data["code"].strip().upper()
+
+        if Region.objects.filter(
+            state=self.state,
+            code=code
+        ).exists():
+            raise forms.ValidationError(
+                "This region code is already being used in this state."
+            )
+
+        return code
+
+    def __init__(self, *args, state=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.state = state

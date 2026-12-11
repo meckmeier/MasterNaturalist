@@ -116,7 +116,7 @@ class Region(models.Model):
 
 class County(models.Model):
     county_name=models.CharField(max_length=100)
-    region = models.ForeignKey(Region, on_delete=models.PROTECT, related_name="counties")
+    region = models.ForeignKey(Region, on_delete=models.PROTECT, related_name="counties", null=True, blank=True)
     state = models.ForeignKey("State", null=True, blank=True, on_delete=models.PROTECT, related_name="counties")
     fips = models.CharField(max_length=5, unique=True,blank=True, null=True)
 

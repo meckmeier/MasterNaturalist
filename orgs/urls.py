@@ -102,6 +102,7 @@ urlpatterns = [
     path("help/",views.help, name="help"),
     path("help/video/<str:video_id>/",views.help_video, name="help_video"),
     path("countylist/", views.county_list, name="county_list"),
+    path("staff/region", views.staff_region, name="staff_region"),
     path("upload_faq/", views.render_markdown, {"filename":"upload_faq"},name="upload_faq"),
     path("faq/", views.render_markdown, {"filename":"_faq"},name="faq"),
     path("news/",views.news, name="news"),

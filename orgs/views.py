@@ -3461,6 +3461,116 @@ def county_list(request):
         "regions": regions,
     })
 
+
+@state_required
+def staff_region(request):
+    state = request.state
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+
+        # CREATE A REGION
+        if action == "create_region":
+            region_form = RegionForm(request.POST, state=state)
+
+            if region_form.is_valid():
+                region = region_form.save(commit=False)
+                region.state = state
+                region.map_filename = (
+                    f"{state.abbr.lower()}_{region.code.lower()}.png"
+                )
+                region.save()
+
+                messages.success(
+                    request,
+                    f"{region.name} region created successfully."
+                )
+                return redirect("staff_region")
+
+        # ASSIGN A COUNTY TO A REGION
+        elif action == "assign_county":
+            county = get_object_or_404(
+                County,
+                pk=request.POST.get("county_id"),
+                state=state,
+            )
+
+            region = get_object_or_404(
+                Region.objects.exclude(code="St"),
+                pk=request.POST.get("region_id"),
+                state=state,
+            )
+
+            county.region = region
+            county.save(update_fields=["region"])
+
+            messages.success(
+                request,
+                f"{county.county_name} assigned to {region.name}."
+            )
+            return redirect("staff_region")
+
+        # REMOVE A COUNTY FROM ITS REGION
+        elif action == "remove_county":
+            county = get_object_or_404(
+                County,
+                pk=request.POST.get("county_id"),
+                state=state,
+            )
+
+            region = get_object_or_404(
+                Region.objects.exclude(code="St"),
+                pk=request.POST.get("region_id"),
+                state=state,
+            )
+
+            if county.region_id == region.id:
+                county.region = None
+                county.save(update_fields=["region"])
+
+                messages.success(
+                    request,
+                    f"{county.county_name} removed from {region.name}."
+                )
+
+            return redirect("staff_region")
+
+        else:
+            region_form = RegionForm(state=state)
+
+    else:
+        region_form = RegionForm(state=state)
+
+    regions = (
+        Region.objects
+        .filter(state=state)
+        .exclude(code="St")
+        .prefetch_related("counties")
+        .order_by("name")
+    )
+
+    counties = (
+        County.objects
+        .filter(state=state)
+        .select_related("region")
+        .order_by("county_name")
+    )
+
+    unassigned_counties = counties.filter(region__isnull=True)
+
+    return render(
+        request,
+        "orgs/staff/region.html",
+        {
+            "state": state,
+            "regions": regions,
+            "counties": counties,
+            "unassigned_counties": unassigned_counties,
+            "region_form": region_form,
+        },
+    )
+
+
 @login_required
 def staff_orgs_nomgr(request):
     state=request.state

@@ -1,0 +1,174 @@
+
+{% extends "orgs/layout.html" %}
+
+{% block body %}
+<div class="container py-4">
+
+  <h2 class="mb-1">Manage Regions</h2>
+  <p class="text-muted mb-4">{{ state.name }}</p>
+
+  <!-- CREATE REGION -->
+  <div class="card mb-4">
+    <div class="card-header">
+      <h5 class="mb-0">Create a New Region</h5>
+    </div>
+
+    <div class="card-body">
+      <form method="POST">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_region">
+
+        <div class="row g-3 align-items-end">
+          <div class="col-md-6">
+            <label class="form-label">Region Name</label>
+            {{ region_form.name }}
+            {% for error in region_form.name.errors %}
+              <div class="text-danger small">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label">Region Code</label>
+            {{ region_form.code }}
+            {% for error in region_form.code.errors %}
+              <div class="text-danger small">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="col-md-3">
+            <button type="submit" class="btn btn-primary w-100">
+              Create Region
+            </button>
+          </div>
+        </div>
+
+        {% for error in region_form.non_field_errors %}
+          <div class="text-danger small mt-2">{{ error }}</div>
+        {% endfor %}
+      </form>
+    </div>
+  </div>
+
+  <!-- EXISTING REGIONS -->
+  <h4 class="mb-3">Your Regions</h4>
+
+  <div class="accordion mb-4" id="regionAccordion">
+
+    {% for region in regions %}
+      <div class="accordion-item">
+
+        <h2 class="accordion-header" id="heading{{ region.id }}">
+          <button
+            class="accordion-button collapsed"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#collapse{{ region.id }}"
+            aria-expanded="false"
+            aria-controls="collapse{{ region.id }}"
+          >
+            <strong>{{ region.name }}</strong>
+            <span class="badge bg-secondary ms-2">
+              {{ region.counties.count }} counties
+            </span>
+          </button>
+        </h2>
+
+        <div
+          id="collapse{{ region.id }}"
+          class="accordion-collapse collapse"
+          aria-labelledby="heading{{ region.id }}"
+          data-bs-parent="#regionAccordion"
+        >
+          <div class="accordion-body">
+
+            <!-- ASSIGNED COUNTIES -->
+            <h6>Counties in this region</h6>
+
+            {% with assigned=region.counties.all %}
+              {% if assigned %}
+                <ul class="list-group mb-4">
+                  {% for county in assigned %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                      {{ county.county_name }}
+
+                      <form method="POST" class="ms-3">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="remove_county">
+                        <input type="hidden" name="county_id" value="{{ county.id }}">
+                        <input type="hidden" name="region_id" value="{{ region.id }}">
+
+                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                          Remove
+                        </button>
+                      </form>
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <p class="text-muted">No counties assigned to this region yet.</p>
+              {% endif %}
+            {% endwith %}
+
+            <!-- ADD COUNTY -->
+            <form method="POST" class="row g-2 align-items-end">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="assign_county">
+              <input type="hidden" name="region_id" value="{{ region.id }}">
+
+              <div class="col-md-8">
+                <label class="form-label">Add a county to {{ region.name }}</label>
+                <select name="county_id" class="form-select" required>
+                  <option value="">Choose a county...</option>
+                  {% for county in unassigned_counties %}
+                    <option value="{{ county.id }}">
+                      {{ county.county_name }}
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="col-md-4">
+                <button type="submit" class="btn btn-outline-primary w-100">
+                  Add County
+                </button>
+              </div>
+            </form>
+
+          </div>
+        </div>
+      </div>
+    {% empty %}
+      <p class="text-muted">No regions have been created yet.</p>
+    {% endfor %}
+
+  </div>
+
+  <!-- UNASSIGNED COUNTIES -->
+  <div class="card">
+    <div class="card-header">
+      <h5 class="mb-0">Unassigned Counties</h5>
+    </div>
+
+    <div class="card-body">
+      {% if unassigned_counties %}
+        <p class="text-muted">
+          These counties have not yet been assigned to a geographic region.
+        </p>
+
+        <div class="row">
+          {% for county in unassigned_counties %}
+            <div class="col-md-4 col-lg-3 mb-2">
+              {{ county.county_name }}
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-success mb-0">
+          All counties have been assigned to a region.
+        </p>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}
