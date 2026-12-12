@@ -110,27 +110,33 @@ legend.onAdd = function () {
 
 legend.addTo(map);
 
-// Load US counties GeoJSON
-fetch("{% static 'orgs/geo/gz_2010_us_050_00_500k.json' %}")
-.then(res => res.json())
-.then(data => {
-    const features = data.features.filter(f => f.properties.STATE === stateFips);
+// Load county boundaries for the current state
+const countyGeoJsonUrl =
+    "{% static 'orgs/geo/' %}{{ current_state.abbr|lower }}_counties.geojson";
 
-    // No county shapes for this state: skip the overlay, keep the center/zoom above
-    if (features.length === 0) {
-        console.log("No county overlay for state", stateFips);
+fetch(countyGeoJsonUrl)
+.then(res => {
+    if (!res.ok) {
+        throw new Error(`Could not load county boundaries: ${res.status}`);
+    }
+    return res.json();
+})
+.then(data => {
+    if (!data.features || data.features.length === 0) {
+        console.log("No county boundaries found for this state.");
         return;
     }
 
-    const geojsonLayer = L.geoJSON(
-        { type: "FeatureCollection", features: features },
-        {
-            style: { color: '#3388ff', weight: 2, fillOpacity: 0.05 },
-            onEachFeature: function(feature, layer) {
-                layer.bindTooltip(feature.properties.NAME, { sticky: true });
-            }
+    const geojsonLayer = L.geoJSON(data, {
+        style: {
+            color: '#3388ff',
+            weight: 2,
+            fillOpacity: 0.05
+        },
+        onEachFeature: function(feature, layer) {
+            layer.bindTooltip(feature.properties.NAME, { sticky: true });
         }
-    ).addTo(map);
+    }).addTo(map);
 
     map.fitBounds(geojsonLayer.getBounds());
 })

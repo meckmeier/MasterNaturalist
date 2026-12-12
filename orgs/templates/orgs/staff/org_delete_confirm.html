@@ -1,0 +1,83 @@
+
+{% extends "orgs/layout.html" %}
+
+{% block body %}
+
+<div class="container mt-4" style="max-width: 700px;">
+
+    <h2 class="text-danger">
+        Delete Organization
+    </h2>
+
+    <div class="alert alert-warning mt-3">
+        <strong>Warning: You are about to remove this organization
+        from WildPaths.</strong>
+
+        <p class="mt-2 mb-0">
+            This action will mark the organization and its associated
+            locations and activities as deleted.
+        </p>
+    </div>
+
+    <h4>{{ org.org_name }}</h4>
+
+    <p>
+        Please review what will happen:
+    </p>
+
+    <ul>
+        <li>
+            <strong>Organization:</strong>
+            {{ org.org_name }} will no longer appear in WildPaths.
+        </li>
+        <li>
+            <strong>Locations:</strong>
+            {{ location_count }} associated locations will be marked
+            as deleted.
+        </li>
+        <li>
+            <strong>Activities:</strong>
+            {{ activity_count }} associated activities will be marked
+            as deleted.
+        </li>
+        <li>
+            <strong>Sessions:</strong>
+            Existing session records will be retained, but their
+            activities will no longer be active.
+        </li>
+        <li>
+            <strong>Managers:</strong>
+            Existing manager records will be retained.
+        </li>
+        <li>
+            <strong>Upload history:</strong>
+            Previous uploads and CSV history will be retained.
+        </li>
+    </ul>
+
+    <div class="alert alert-info">
+        <strong>Important:</strong>
+        This is a soft deletion. Records are not permanently
+        erased from the database. However, the organization,
+        locations, and activities will no longer be available
+        as active records in WildPaths.
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <button type="submit"
+                class="btn btn-danger"
+                onclick="return confirm('Are you absolutely sure you want to delete {{ org.org_name|escapejs }}?');">
+            Delete Organization and Associated Records
+        </button>
+
+        <a href="{% url 'org_mgmt' %}"
+           class="btn btn-secondary ms-2">
+            Cancel
+        </a>
+    </form>
+
+</div>
+
+{% endblock %}

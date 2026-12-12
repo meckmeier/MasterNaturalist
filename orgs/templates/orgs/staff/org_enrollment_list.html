@@ -7,7 +7,7 @@
   {% for e in enrollments %}
     <div class="card mb-3">
       <div class="card-body">
-        <h5 class="card-title">{{ e.org_name }}</h5>
+        <h5 class="card-title"><a href="{% url 'org_mgmt' %}?org_id={{ e.id }}">{{ e.org_name }}</a></h5>
 
         {% if e.org_url %}
           <p><a href="{{ e.org_url }}" target="_blank" rel="noopener noreferrer">{{ e.org_url }}</a></p>

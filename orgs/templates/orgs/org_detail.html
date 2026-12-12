@@ -93,7 +93,15 @@
           <span><i class="bi bi-floppy me-btn-icon"></i></span>
             <span class="me-btn-label">Save</span>
         </button>
-        </div>
+        
+        {% if can_delete_org %}
+        
+        <a href="{% url 'org_delete' org.id %}"
+        class="me-icon-btn text-danger"
+        title="Delete organization">
+            <i class="bi bi-trash">Delete Organization</i>
+        </a>
+    {% endif %}</div>
         <div></div>
         <div class="me-form-field">
             Default Location:

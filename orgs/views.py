@@ -578,7 +578,9 @@ def org_mgmt(request):
     today = timezone.localdate()
     if not request.user.is_authenticated:
         return redirect("login")
+
     
+
     managers_qs=OrgManager.objects.all().select_related("profile__user")
     activities_qs = (
         Activity.objects
@@ -667,7 +669,10 @@ def org_mgmt(request):
         "organizations": orgs,
         "filter_form": OrgFilterForm(request.GET or None, state=state),
         "next_url": request.get_full_path(),
+       
             })
+
+
 
 def org_enroll(request):
     state=request.state
@@ -785,12 +790,18 @@ def org_create(request):
         "form": form,
         "staff": request.user.is_staff if request.user.is_authenticated else False
         })
+
 @login_required
 @org_access_required
 def org_edit(request, org_id):
-
+    
     org = request.org  # org is set by the org_access_required decorator
-                 
+    is_state_admin = StateAdmin.objects.filter(
+            profile=request.user.profile,
+            state=request.state
+        ).exists()
+    
+    can_delete_org = request.user.is_staff or is_state_admin             
     if request.method == "POST" :
         form= OrgForm(request.POST, instance=org)
         
@@ -819,9 +830,67 @@ def org_edit(request, org_id):
                 "org": org,
                 "events": [],
                 "form": form,
-                "staff": request.user.is_staff if request.user.is_authenticated else False
-
+                "staff": request.user.is_staff if request.user.is_authenticated else False,
+                "can_delete_org": can_delete_org
                 })
+@state_required
+@org_access_required
+@login_required
+def org_delete(request, org_id):
+
+    state = request.state
+
+    is_state_admin = StateAdmin.objects.filter(
+        profile=request.user.profile,
+        state=state
+    ).exists()
+
+    if not (request.user.is_staff or is_state_admin):
+        raise PermissionDenied
+
+    org = get_object_or_404(
+        Organization.objects.active().visible_in(state),
+        pk=org_id
+    )
+
+    if request.method == "POST":
+
+        with transaction.atomic():
+
+            Location.objects.filter(
+                org=org
+            ).update(deleted=True)
+
+            Activity.objects.filter(
+                org=org
+            ).update(deleted=True)
+
+            org.deleted = True
+            org.save(update_fields=["deleted"])
+
+        messages.success(
+            request,
+            f"{org.org_name} and its associated locations and activities "
+            "have been removed from WildPaths."
+        )
+
+        return redirect("org_mgmt")
+
+    location_count = Location.objects.filter(
+        org=org,
+        deleted=False
+    ).count()
+
+    activity_count = Activity.objects.filter(
+        org=org,
+        deleted=False
+    ).count()
+
+    return render(request, "orgs/staff/org_delete_confirm.html", {
+        "org": org,
+        "location_count": location_count,
+        "activity_count": activity_count,
+    })
 
 @login_required
 def loc_edit(request, loc_id):

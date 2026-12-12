@@ -30,6 +30,7 @@ urlpatterns = [
         path("orgs/manager-search/", views.org_manager_search, name="manager_search"),
        
         path("org_detail/<int:org_id>/edit/", views.org_edit, name="org_edit"),
+        path("org_delete/<int:org_id>",  views.org_delete,  name="org_delete"),
         #path("org_detail/new/", views.org_create, name="org_create"),
         path("activity/new/", views.activity_create, name="activity_create"),
         
